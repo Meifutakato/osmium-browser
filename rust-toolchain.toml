@@ -1,0 +1,5 @@
+[toolchain]
+# Même version de Rust que le projet Servo (voir rust-toolchain.toml de servo/servo).
+# À mettre à jour en même temps que le commit de Servo dans Cargo.toml.
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]

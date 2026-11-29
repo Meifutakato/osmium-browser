@@ -1,0 +1,43 @@
+[package]
+name = "osmium-browser"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88.0"
+license = "MPL-2.0"
+description = "Osmium Browser — navigateur web d'OsmiumOS basé sur le moteur Servo"
+repository = "https://github.com/Meifutakato/osmium-browser"
+publish = false
+
+[[bin]]
+name = "osmium-browser"
+path = "src/main.rs"
+
+[features]
+default = []
+# Osmium Browser+ : marqueur de compilation. Le moteur Servo est remplacé par
+# le fork Meifutakato/servo (branche osmium-patches) via scripts/build.sh plus.
+plus = []
+
+[dependencies]
+# Moteur Servo officiel (version communauté), épinglé sur un commit précis
+# pour que les compilations soient reproductibles.
+# Pour mettre à jour Servo : changer le rev ici (voir ROADMAP.md).
+servo = { git = "https://github.com/servo/servo", rev = "0b15b34c2a2eaf9f7dc8d65301369f1625406346" }
+
+euclid = "0.22"
+rustls = { version = "0.23", default-features = false, features = ["logging", "std", "tls12", "aws_lc_rs"] }
+tracing = "0.1.44"
+url = "2.5"
+winit = "0.30.13"
+
+[profile.release]
+# Moins de RAM à la compilation que lto = true / codegen-units = 1
+lto = false
+debug = false
+codegen-units = 16
+
+# Profil pour machines avec peu de RAM (< 16 Go) : scripts/build.sh --low-ram
+[profile.lowram]
+inherits = "release"
+codegen-units = 64
+incremental = false

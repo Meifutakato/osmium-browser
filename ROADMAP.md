@@ -1,0 +1,75 @@
+# Feuille de route — Osmium Browser / Osmium Browser+
+
+Ce fichier sert de mémoire au projet : on le met à jour à chaque étape terminée.
+
+## Les deux versions
+
+| | Osmium Browser | Osmium Browser+ |
+|---|---|---|
+| Moteur | Servo officiel (`servo/servo`, commit épinglé dans `Cargo.toml`) | Fork `Meifutakato/servo`, branche `osmium-patches` |
+| Compilation | `./scripts/build.sh` | `./scripts/build.sh plus` |
+| Binaire | `dist/osmium-browser` | `dist/osmium-browser-plus` |
+
+Un seul code de navigateur (`src/`). Seul le moteur change.
+
+## Cycle d'une modification du moteur
+
+1. Coder la modification dans le fork, branche `osmium-patches`.
+2. Proposer la même modification au projet Servo (pull request vers `servo/servo`).
+3. Tant qu'elle n'est pas acceptée : seule Osmium Browser+ en profite.
+4. Dès qu'elle est intégrée dans Servo : la supprimer du fork.
+
+Objectif : garder `osmium-patches` le plus petit possible.
+
+### Correctifs actuellement dans osmium-patches
+
+_Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
+
+| Correctif | PR Servo | État |
+|---|---|---|
+| — | — | — |
+
+## Mettre à jour Servo (environ une fois par mois)
+
+1. Choisir un nouveau commit de `servo/servo`, le mettre dans `Cargo.toml` (`rev = "…"`).
+2. Mettre à jour `rust-toolchain.toml` si Servo a changé de version de Rust.
+3. Rebaser `osmium-patches` du fork sur ce même commit.
+4. Vérifier que la compilation GitHub Actions passe pour les deux versions.
+
+## Phases
+
+### Phase 1 — Navigateur de base ⏳ en cours
+- [x] Squelette Rust, deux versions (communauté / plus)
+- [x] Fenêtre Servo qui charge une page (adresse en argument, sinon page d'accueil)
+- [x] Souris (clic, déplacement, molette) et clavier transmis à la page
+- [x] Raccourcis : Alt+← / Alt+→ (historique), F5 / Ctrl+R (recharger), Alt+Début (accueil)
+- [x] Titre de la page dans la barre de titre
+- [x] Scripts : dépendances Arch, swap, compilation (option `--low-ram`)
+- [x] Compilation automatique sur GitHub Actions (binaires téléchargeables)
+- [ ] Premier lancement réussi sur OsmiumOS
+- [ ] Barre d'adresse (Ctrl+L) — interface dessinée avec egui, comme servoshell
+- [ ] Changement du curseur (main sur les liens)
+
+### Phase 2 — Interface Osmium
+- [ ] Onglets
+- [ ] Favoris, historique
+- [ ] Thème aux couleurs d'OsmiumOS
+- [ ] Liens qui ouvrent un nouvel onglet (`target="_blank"`)
+
+### Phase 3 — Installation des PWA
+- [ ] Détection de `<link rel="manifest">` et bouton « Installer »
+- [ ] Lecture du manifest (nom, icônes, start_url, couleurs)
+- [ ] Création du raccourci `.desktop` + icône dans `~/.local/share/applications/`
+- [ ] Mode appli : fenêtre sans interface, profil séparé par PWA
+
+### Phase 4 — Intégration à OsmiumOS
+- [ ] Paquet Arch (PKGBUILD)
+- [ ] Navigateur par défaut d'OsmiumOS
+
+### Phase 5 — Service workers (mode hors ligne des PWA)
+- [ ] Étudier l'état des service workers dans Servo
+- [ ] Contributions dans `osmium-patches` + PR vers Servo
+
+## Journal
+
+- 2026-11-29 — Création du projet, du fork et de la branche `osmium-patches`. Squelette de la phase 1.

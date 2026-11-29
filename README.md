@@ -1,0 +1,40 @@
+# Osmium Browser
+
+Navigateur web d'**OsmiumOS**, construit sur le moteur européen et libre [Servo](https://servo.org) (Rust).
+
+Deux versions, un seul code :
+
+- **Osmium Browser** — utilise Servo officiel, sans modification.
+- **Osmium Browser+** — utilise [notre fork de Servo](https://github.com/Meifutakato/servo/tree/osmium-patches), avec des améliorations pas encore intégrées dans Servo.
+
+⚠ Projet en tout début de développement (phase 1). Voir [ROADMAP.md](ROADMAP.md).
+
+## Récupérer le navigateur sans compiler
+
+Chaque modification est compilée automatiquement par GitHub :
+onglet **Actions** → dernière exécution réussie → **Artifacts** → `osmium-browser-linux-x86_64`.
+
+Il faut quand même les bibliothèques de Servo : `sudo ./scripts/install-deps-arch.sh`
+
+## Compiler sur OsmiumOS
+
+```bash
+sudo ./scripts/install-deps-arch.sh   # une seule fois
+sudo ./scripts/swap.sh                 # si moins de 16 Go de RAM
+./scripts/build.sh --low-ram           # ou : ./scripts/build.sh plus --low-ram
+./dist/osmium-browser                  # ou : ./dist/osmium-browser servo.org
+```
+
+La première compilation est longue (Servo est un gros projet) : compte 1 à 3 heures avec `--low-ram`.
+
+## Raccourcis
+
+| Touche | Action |
+|---|---|
+| Alt + ← / Alt + → | Page précédente / suivante |
+| F5 ou Ctrl + R | Recharger |
+| Alt + Début | Page d'accueil |
+
+## Licence
+
+MPL 2.0, comme Servo. `src/keyutils.rs` est repris de servoshell (projet Servo).

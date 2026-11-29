@@ -1,0 +1,71 @@
+# Compile Osmium Browser et Osmium Browser+ sur les serveurs de GitHub
+# (16 Go de RAM, gratuit pour un dépôt public) et met les binaires à télécharger
+# dans l'onglet "Actions" > dernière exécution > "Artifacts".
+name: Compilation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.nom }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nom: Osmium Browser
+            version: communaute
+            binaire: osmium-browser
+          - nom: Osmium Browser+
+            version: plus
+            binaire: osmium-browser-plus
+
+    steps:
+      - name: Libérer de l'espace disque
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - name: Dépendances de Servo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential ca-certificates clang cmake curl g++ git gperf python3 \
+            libdbus-1-dev libfreetype6-dev libgl1-mesa-dri libgles2-mesa-dev libglib2.0-dev \
+            gstreamer1.0-plugins-good gstreamer1.0-plugins-bad libgstreamer-plugins-bad1.0-dev \
+            gstreamer1.0-plugins-ugly gstreamer1.0-plugins-base libgstreamer-plugins-base1.0-dev \
+            libgstreamer-plugins-good1.0-dev gstreamer1.0-libav libgstrtspserver-1.0-dev \
+            gstreamer1.0-tools libges-1.0-dev libharfbuzz-dev liblzma-dev libudev-dev \
+            libunwind-dev libvulkan1 libx11-dev libxcb-render0-dev libxcb-shape0-dev \
+            libxcb-xfixes0-dev libxmu-dev libxmu6 libegl1-mesa-dev llvm-dev m4 xorg-dev \
+            libxkbcommon0 libxkbcommon-x11-0
+
+      - name: Rust (version lue dans rust-toolchain.toml)
+        run: rustup show
+
+      - name: Cache de compilation
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.version }}
+          workspaces: ". -> ${{ matrix.version == 'plus' && 'target-plus' || 'target' }}"
+
+      - name: Compilation
+        run: ./scripts/build.sh ${{ matrix.version }}
+
+      - name: Envoi du binaire
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.binaire }}-linux-x86_64
+          path: dist/${{ matrix.binaire }}
+          retention-days: 14
