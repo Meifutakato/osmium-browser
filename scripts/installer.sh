@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Installe Osmium Browser pour l'utilisateur courant : il apparaît dans le menu
+# des applications et se lance avec la commande `osmium-browser`.
+#
+#   ./scripts/installer.sh                       -> cherche le binaire tout seul
+#   ./scripts/installer.sh chemin/osmium-browser -> utilise ce binaire
+#
+# Pas besoin de sudo.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+BINAIRE="${1:-}"
+if [ -z "$BINAIRE" ]; then
+    for candidat in \
+        dist/osmium-browser \
+        "$HOME/Téléchargements/osmium-browser-linux-x86_64/osmium-browser" \
+        "$HOME/Downloads/osmium-browser-linux-x86_64/osmium-browser"; do
+        if [ -f "$candidat" ]; then BINAIRE="$candidat"; break; fi
+    done
+fi
+if [ -z "$BINAIRE" ]; then
+    BINAIRE=$(find "$HOME" -maxdepth 4 -type f -name osmium-browser 2>/dev/null | head -n 1 || true)
+fi
+if [ -z "$BINAIRE" ] || [ ! -f "$BINAIRE" ]; then
+    echo "Binaire osmium-browser introuvable."
+    echo "Donne son chemin : ./scripts/installer.sh ~/Téléchargements/.../osmium-browser"
+    exit 1
+fi
+
+echo "==> Binaire trouvé : $BINAIRE"
+mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
+install -m 755 "$BINAIRE" "$HOME/.local/bin/osmium-browser"
+
+cat > "$HOME/.local/share/applications/osmium-browser.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Osmium Browser
+GenericName=Navigateur web
+Comment=Navigateur web d'OsmiumOS basé sur Servo
+Exec=$HOME/.local/bin/osmium-browser %u
+Icon=web-browser
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=osmium-browser
+EOF
+
+update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+
+echo "==> Installé !"
+echo "    - Menu des applications : « Osmium Browser »"
+echo "    - Terminal : osmium-browser   (ou : osmium-browser wikipedia.org)"
+case ":$PATH:" in
+    *":$HOME/.local/bin:"*) ;;
+    *) echo "    ⚠ Ferme et rouvre le terminal pour que la commande osmium-browser soit trouvée." ;;
+esac
