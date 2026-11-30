@@ -46,7 +46,7 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - [x] Titre de la page dans la barre de titre
 - [x] Scripts : dépendances Arch, swap, compilation (option `--low-ram`)
 - [x] Compilation automatique sur GitHub Actions (binaires téléchargeables)
-- [ ] Premier lancement réussi sur OsmiumOS
+- [x] Premier lancement réussi sur OsmiumOS (DuckDuckGo s'affiche, 30/11/2026)
 - [ ] Barre d'adresse (Ctrl+L) — interface dessinée avec egui, comme servoshell
 - [ ] Changement du curseur (main sur les liens)
 
@@ -73,3 +73,4 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 ## Journal
 
 - 2026-11-29 — Création du projet, du fork et de la branche `osmium-patches`. Squelette de la phase 1.
+- 2026-11-30 — Les deux versions compilent sur GitHub Actions. Premier lancement réussi sur OsmiumOS.
