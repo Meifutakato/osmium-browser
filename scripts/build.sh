@@ -43,7 +43,8 @@ if [ "$VERSION" = "plus" ]; then
     # Remplace le Servo officiel par le fork, sans toucher à Cargo.toml.
     export CARGO_TARGET_DIR="target-plus"
     cargo build --profile "$PROFILE" "${EXTRA[@]}" --features plus \
-        --config 'patch."https://github.com/servo/servo".servo={git="https://github.com/Meifutakato/servo",branch="osmium-patches"}'
+        --config 'patch."https://github.com/servo/servo".servo.git="https://github.com/Meifutakato/servo"' \
+        --config 'patch."https://github.com/servo/servo".servo.branch="osmium-patches"'
     BIN_NAME="osmium-browser-plus"
 else
     echo "==> Compilation d'Osmium Browser (Servo officiel)"
