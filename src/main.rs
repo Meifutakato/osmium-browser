@@ -10,6 +10,7 @@
 //!
 //! Utilisation : `osmium-browser [adresse ou recherche]`
 
+mod gui;
 mod keyutils;
 
 use std::cell::{Cell, RefCell};
@@ -19,19 +20,21 @@ use std::rc::Rc;
 use euclid::Scale;
 use servo::{
     DevicePoint, EventLoopWaker, InputEvent, Key, KeyState, Modifiers, MouseButton,
-    MouseButtonAction, MouseButtonEvent, MouseMoveEvent, NamedKey, RenderingContext, Servo,
-    ServoBuilder, WebView, WebViewBuilder, WheelDelta, WheelEvent, WheelMode,
-    WindowRenderingContext,
+    MouseButtonAction, MouseButtonEvent, MouseMoveEvent, NamedKey, OffscreenRenderingContext,
+    RenderingContext, Servo, ServoBuilder, WebView, WebViewBuilder, WheelDelta, WheelEvent,
+    WheelMode, WindowRenderingContext,
 };
 use tracing::warn;
 use url::Url;
 use winit::application::ApplicationHandler;
-use winit::dpi::PhysicalSize;
+use winit::dpi::LogicalSize;
 use winit::event::{ElementState, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::ModifiersState;
 use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use winit::window::{Window, WindowId};
+
+use crate::gui::{Commande, Gui};
 
 /// Nom affiché dans la barre de titre.
 #[cfg(not(feature = "plus"))]
@@ -87,9 +90,14 @@ fn adresse_depuis_saisie(texte: &str) -> Url {
 struct AppState {
     window: Window,
     servo: Servo,
-    rendering_context: Rc<WindowRenderingContext>,
+    /// Contexte de rendu de la fenêtre (là où egui dessine l'interface).
+    window_rendering_context: Rc<WindowRenderingContext>,
+    /// Image hors écran dans laquelle Servo dessine la page.
+    rendering_context: Rc<OffscreenRenderingContext>,
+    /// Barre d'outils (egui).
+    gui: RefCell<Gui>,
     webviews: RefCell<Vec<WebView>>,
-    /// Dernière position connue de la souris dans la fenêtre.
+    /// Dernière position connue de la souris dans la fenêtre (pixels physiques).
     position_souris: Cell<DevicePoint>,
     /// Touches de modification enfoncées (Ctrl, Alt, Maj, Super).
     modificateurs: Cell<ModifiersState>,
@@ -98,6 +106,37 @@ struct AppState {
 impl AppState {
     fn webview_active(&self) -> Option<WebView> {
         self.webviews.borrow().last().cloned()
+    }
+
+    /// Hauteur de la barre d'outils en pixels physiques.
+    fn hauteur_barre_px(&self) -> f32 {
+        self.gui.borrow().hauteur_barre() * self.window.scale_factor() as f32
+    }
+
+    /// Position de la souris relative à la page (sous la barre d'outils),
+    /// ou `None` si la souris est sur la barre d'outils.
+    fn point_dans_page(&self) -> Option<DevicePoint> {
+        let p = self.position_souris.get();
+        let hauteur = self.hauteur_barre_px();
+        (p.y >= hauteur).then(|| DevicePoint::new(p.x, p.y - hauteur))
+    }
+
+    fn executer(&self, webview: &WebView, commande: Commande) {
+        match commande {
+            Commande::Precedent => {
+                webview.go_back(1);
+            }
+            Commande::Suivant => {
+                webview.go_forward(1);
+            }
+            Commande::Recharger => webview.reload(),
+            Commande::Aller(texte) => {
+                if !texte.trim().is_empty() {
+                    webview.load(adresse_depuis_saisie(&texte));
+                }
+            }
+        }
+        webview.set_focused(true);
     }
 
     fn mettre_a_jour_titre(&self, titre: Option<String>) {
@@ -121,26 +160,32 @@ impl AppState {
             Key::Named(NamedKey::ArrowLeft) if alt => {
                 webview.go_back(1);
                 true
-            },
+            }
             // Alt + → : page suivante
             Key::Named(NamedKey::ArrowRight) if alt => {
                 webview.go_forward(1);
                 true
-            },
+            }
             // F5 ou Ctrl + R : recharger
             Key::Named(NamedKey::F5) => {
                 webview.reload();
                 true
-            },
+            }
             Key::Character(c) if ctrl && c.eq_ignore_ascii_case("r") => {
                 webview.reload();
                 true
-            },
+            }
+            // Ctrl + L : aller dans la barre d'adresse
+            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("l") => {
+                self.gui.borrow_mut().demander_focus_adresse();
+                self.window.request_redraw();
+                true
+            }
             // Alt + Début : page d'accueil
             Key::Named(NamedKey::Home) if alt => {
                 webview.load(Url::parse(PAGE_ACCUEIL).expect("Page d'accueil invalide"));
                 true
-            },
+            }
             _ => false,
         }
     }
@@ -174,22 +219,34 @@ impl ApplicationHandler<WakerEvent> for App {
         let display_handle = event_loop
             .display_handle()
             .expect("Impossible d'obtenir l'affichage");
+        // Fenêtre maximisée : elle s'adapte à la taille de l'écran.
         let window = event_loop
             .create_window(
                 Window::default_attributes()
                     .with_title(NOM_NAVIGATEUR)
-                    .with_inner_size(PhysicalSize::new(1280, 800)),
+                    .with_inner_size(LogicalSize::new(1280.0, 800.0))
+                    .with_maximized(true),
             )
             .expect("Impossible de créer la fenêtre");
         let window_handle = window
             .window_handle()
             .expect("Impossible d'obtenir la fenêtre");
 
-        let rendering_context = Rc::new(
+        let window_rendering_context = Rc::new(
             WindowRenderingContext::new(display_handle, window_handle, window.inner_size())
                 .expect("Impossible de créer le contexte de rendu"),
         );
-        let _ = rendering_context.make_current();
+        window_rendering_context
+            .make_current()
+            .expect("Impossible d'activer le contexte de rendu");
+        let rendering_context =
+            Rc::new(window_rendering_context.offscreen_context(window.inner_size()));
+
+        let gui = Gui::new(
+            event_loop,
+            rendering_context.clone(),
+            premiere_page.as_str(),
+        );
 
         let servo = ServoBuilder::default()
             .event_loop_waker(Box::new(waker.clone()))
@@ -199,7 +256,9 @@ impl ApplicationHandler<WakerEvent> for App {
         let app_state = Rc::new(AppState {
             window,
             servo,
+            window_rendering_context,
             rendering_context,
+            gui: RefCell::new(gui),
             webviews: Default::default(),
             position_souris: Cell::new(DevicePoint::zero()),
             modificateurs: Cell::new(ModifiersState::empty()),
@@ -213,6 +272,7 @@ impl ApplicationHandler<WakerEvent> for App {
         webview.set_focused(true);
 
         app_state.webviews.borrow_mut().push(webview);
+        app_state.window.request_redraw();
         *self = Self::Running(app_state);
     }
 
@@ -239,29 +299,76 @@ impl ApplicationHandler<WakerEvent> for App {
             return;
         };
 
-        match event {
-            WindowEvent::RedrawRequested => {
-                webview.paint();
-                state.rendering_context.present();
-            },
+        // 1. Redimensionnement et dessin.
+        match &event {
             WindowEvent::Resized(taille) => {
-                webview.resize(taille);
-            },
+                state.window_rendering_context.resize(*taille);
+                state.window.request_redraw();
+            }
+            WindowEvent::RedrawRequested => {
+                let commandes = {
+                    let mut gui = state.gui.borrow_mut();
+                    let commandes = gui.update(&state.window, &webview);
+                    gui.paint(&state.window);
+                    commandes
+                };
+                for commande in commandes {
+                    state.executer(&webview, commande);
+                }
+                return;
+            }
+            _ => {}
+        }
+
+        // 2. Le clavier va soit à la page, soit à la barre d'outils.
+        if let WindowEvent::KeyboardInput { event: touche, .. } = &event {
+            if state.gui.borrow().page_a_le_focus {
+                let evenement =
+                    keyutils::keyboard_event_from_winit(touche, state.modificateurs.get());
+                if !state.raccourci(&webview, &evenement) {
+                    webview.notify_input_event(InputEvent::Keyboard(evenement));
+                }
+                return;
+            }
+        }
+
+        // 3. Tous les autres événements passent par egui (barre d'outils).
+        let reponse = state
+            .gui
+            .borrow_mut()
+            .on_window_event(&state.window, &event);
+        if reponse.repaint {
+            state.window.request_redraw();
+        }
+
+        // 4. Souris : envoyée à la page seulement si elle est sous la barre d'outils.
+        match event {
             WindowEvent::ModifiersChanged(mods) => {
                 state.modificateurs.set(mods.state());
-            },
+            }
             WindowEvent::CursorMoved { position, .. } => {
-                let point = DevicePoint::new(position.x as f32, position.y as f32);
-                state.position_souris.set(point);
-                webview.notify_input_event(InputEvent::MouseMove(MouseMoveEvent::new(
-                    point.into(),
-                )));
-            },
+                state
+                    .position_souris
+                    .set(DevicePoint::new(position.x as f32, position.y as f32));
+                if let Some(point) = state.point_dans_page() {
+                    webview.notify_input_event(InputEvent::MouseMove(MouseMoveEvent::new(
+                        point.into(),
+                    )));
+                }
+            }
             WindowEvent::MouseInput {
                 state: etat,
                 button,
                 ..
             } => {
+                let Some(point) = state.point_dans_page() else {
+                    return;
+                };
+                if etat == ElementState::Pressed {
+                    // Un clic dans la page lui rend le clavier.
+                    state.gui.borrow_mut().page_a_le_focus = true;
+                    webview.set_focused(true);
+                }
                 let bouton = match button {
                     winit::event::MouseButton::Left => MouseButton::Primary,
                     winit::event::MouseButton::Right => MouseButton::Secondary,
@@ -277,14 +384,17 @@ impl ApplicationHandler<WakerEvent> for App {
                 webview.notify_input_event(InputEvent::MouseButton(MouseButtonEvent::new(
                     action,
                     bouton,
-                    state.position_souris.get().into(),
+                    point.into(),
                 )));
-            },
+            }
             WindowEvent::MouseWheel { delta, .. } => {
+                let Some(point) = state.point_dans_page() else {
+                    return;
+                };
                 let (dx, dy, mode) = match delta {
                     MouseScrollDelta::LineDelta(dx, dy) => {
                         ((dx * 76.0) as f64, (dy * 76.0) as f64, WheelMode::DeltaLine)
-                    },
+                    }
                     MouseScrollDelta::PixelDelta(d) => (d.x, d.y, WheelMode::DeltaPixel),
                 };
                 let modificateurs =
@@ -296,20 +406,13 @@ impl ApplicationHandler<WakerEvent> for App {
                         z: 0.0,
                         mode,
                     },
-                    state.position_souris.get().into(),
+                    point.into(),
                     modificateurs,
                 )));
-            },
-            WindowEvent::KeyboardInput { event, .. } => {
-                let evenement =
-                    keyutils::keyboard_event_from_winit(&event, state.modificateurs.get());
-                if !state.raccourci(&webview, &evenement) {
-                    webview.notify_input_event(InputEvent::Keyboard(evenement));
-                }
-            },
+            }
             WindowEvent::Focused(actif) => {
-                webview.set_focused(actif);
-            },
+                webview.set_focused(actif && state.gui.borrow().page_a_le_focus);
+            }
             _ => (),
         }
     }

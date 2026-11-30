@@ -47,7 +47,8 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - [x] Scripts : dépendances Arch, swap, compilation (option `--low-ram`)
 - [x] Compilation automatique sur GitHub Actions (binaires téléchargeables)
 - [x] Premier lancement réussi sur OsmiumOS (DuckDuckGo s'affiche, 30/11/2026)
-- [ ] Barre d'adresse (Ctrl+L) — interface dessinée avec egui, comme servoshell
+- [x] Barre d'adresse (Ctrl+L) + boutons ← → ⟳ — interface egui, comme servoshell (branche barre-adresse)
+- [x] Fenêtre maximisée à l'ouverture (s'adapte à l'écran)
 - [ ] Changement du curseur (main sur les liens)
 
 ### Phase 2 — Interface Osmium

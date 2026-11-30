@@ -24,6 +24,9 @@ plus = []
 # Pour mettre à jour Servo : changer le rev ici (voir ROADMAP.md).
 servo = { git = "https://github.com/servo/servo", rev = "0b15b34c2a2eaf9f7dc8d65301369f1625406346" }
 
+egui = "0.34.3"
+egui-winit = { version = "0.34.3", default-features = false, features = ["clipboard", "wayland"] }
+egui_glow = { version = "0.34.3", features = ["winit"] }
 euclid = "0.22"
 rustls = { version = "0.23", default-features = false, features = ["logging", "std", "tls12", "aws_lc_rs"] }
 tracing = "0.1.44"
