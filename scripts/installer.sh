@@ -51,7 +51,14 @@ update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 echo "==> Installé !"
 echo "    - Menu des applications : « Osmium Browser »"
 echo "    - Terminal : osmium-browser   (ou : osmium-browser wikipedia.org)"
+# Arch n'ajoute pas ~/.local/bin au PATH par défaut : on l'ajoute dans ~/.bashrc
+LIGNE='export PATH="$HOME/.local/bin:$PATH"'
+if ! grep -qsF "$LIGNE" "$HOME/.bashrc"; then
+    printf '\n# Ajouté par Osmium Browser\n%s\n' "$LIGNE" >> "$HOME/.bashrc"
+    echo "    - ~/.local/bin ajouté au PATH dans ~/.bashrc"
+fi
 case ":$PATH:" in
     *":$HOME/.local/bin:"*) ;;
-    *) echo "    ⚠ Ferme et rouvre le terminal pour que la commande osmium-browser soit trouvée." ;;
+    *) echo "    ⚠ Ouvre un NOUVEAU terminal pour que la commande osmium-browser soit trouvée."
+       echo "      (ou lance directement : ~/.local/bin/osmium-browser)" ;;
 esac
