@@ -42,6 +42,9 @@ pub struct Gui {
     adresse_modifiee: bool,
     /// Ctrl+L a été pressé : donner le focus à la barre d'adresse au prochain dessin.
     focus_adresse_demande: bool,
+    /// La barre d'adresse vient de recevoir le focus : tout sélectionner
+    /// dès que le bouton de la souris est relâché.
+    selection_en_attente: bool,
     /// Le clavier va à la page web (true) ou à la barre d'outils (false).
     pub page_a_le_focus: bool,
 }
@@ -81,6 +84,7 @@ impl Gui {
             adresse: adresse_initiale.to_string(),
             adresse_modifiee: false,
             focus_adresse_demande: false,
+            selection_en_attente: false,
             page_a_le_focus: true,
         }
     }
@@ -129,6 +133,7 @@ impl Gui {
             adresse,
             adresse_modifiee,
             focus_adresse_demande,
+            selection_en_attente,
             page_a_le_focus,
         } = self;
 
@@ -186,8 +191,15 @@ impl Gui {
                                 champ.request_focus();
                             }
                             // Tout sélectionner quand on clique dans la barre (comme Firefox).
+                            // Le clic place lui-même le curseur pendant qu'on appuie : on attend
+                            // donc que le bouton soit relâché, sinon la sélection est écrasée.
                             if champ.gained_focus() {
                                 *page_a_le_focus = false;
+                                *selection_en_attente = true;
+                            }
+                            let bouton_appuye = ui.input(|i| i.pointer.any_down());
+                            if *selection_en_attente && champ.has_focus() && !bouton_appuye {
+                                *selection_en_attente = false;
                                 if let Some(mut etat) = TextEditState::load(ui.ctx(), id_adresse) {
                                     etat.cursor.set_char_range(Some(CCursorRange::two(
                                         CCursor::new(0),
@@ -195,6 +207,10 @@ impl Gui {
                                     )));
                                     etat.store(ui.ctx(), id_adresse);
                                 }
+                                ui.ctx().request_repaint();
+                            }
+                            if !champ.has_focus() {
+                                *selection_en_attente = false;
                             }
                             if champ.lost_focus() {
                                 if ui.input(|i| i.key_pressed(Key::Enter)) {
