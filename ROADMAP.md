@@ -78,3 +78,4 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - 2026-11-30 — Les deux versions compilent sur GitHub Actions. Premier lancement réussi sur OsmiumOS.
 - 2026-11-30 — Barre d'adresse egui + boutons, fenêtre maximisée.
 - 2026-12-01 — Barre d'adresse validée sur OsmiumOS. Polices CJK/emoji ajoutées aux dépendances.
+- 2026-12-01 — Onglets.
