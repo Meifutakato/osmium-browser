@@ -96,7 +96,12 @@ struct AppState {
     rendering_context: Rc<OffscreenRenderingContext>,
     /// Barre d'outils (egui).
     gui: RefCell<Gui>,
+    /// Les onglets, dans l'ordre d'affichage.
     webviews: RefCell<Vec<WebView>>,
+    /// Index de l'onglet affiché.
+    actif: Cell<usize>,
+    /// Le dernier onglet a été fermé : quitter le navigateur.
+    quitter: Cell<bool>,
     /// Dernière position connue de la souris dans la fenêtre (pixels physiques).
     position_souris: Cell<DevicePoint>,
     /// Touches de modification enfoncées (Ctrl, Alt, Maj, Super).
@@ -105,10 +110,15 @@ struct AppState {
 
 impl AppState {
     fn webview_active(&self) -> Option<WebView> {
-        self.webviews.borrow().last().cloned()
+        self.webviews.borrow().get(self.actif.get()).cloned()
     }
 
-    /// Hauteur de la barre d'outils en pixels physiques.
+    fn est_actif(&self, webview: &WebView) -> bool {
+        self.webview_active()
+            .is_some_and(|actif| actif.id() == webview.id())
+    }
+
+    /// Hauteur des barres (onglets + outils) en pixels physiques.
     fn hauteur_barre_px(&self) -> f32 {
         self.gui.borrow().hauteur_barre() * self.window.scale_factor() as f32
     }
@@ -121,7 +131,110 @@ impl AppState {
         (p.y >= hauteur).then(|| DevicePoint::new(p.x, p.y - hauteur))
     }
 
-    fn executer(&self, webview: &WebView, commande: Commande) {
+    /// Ajoute un onglet déjà créé et l'affiche.
+    fn ajouter_onglet(&self, webview: WebView) {
+        let index = {
+            let mut webviews = self.webviews.borrow_mut();
+            webviews.push(webview);
+            webviews.len() - 1
+        };
+        self.activer(index);
+    }
+
+    /// Ouvre un nouvel onglet sur une adresse.
+    fn nouvel_onglet(self: &Rc<Self>, url: Url) {
+        let webview = WebViewBuilder::new(&self.servo, self.rendering_context.clone())
+            .url(url)
+            .hidpi_scale_factor(Scale::new(self.window.scale_factor() as f32))
+            .delegate(self.clone())
+            .build();
+        self.ajouter_onglet(webview);
+    }
+
+    /// Affiche l'onglet numéro `index` et cache les autres.
+    fn activer(&self, index: usize) {
+        let webviews = self.webviews.borrow();
+        let Some(cible) = webviews.get(index) else {
+            return;
+        };
+        self.actif.set(index);
+        for webview in webviews.iter() {
+            if webview.id() == cible.id() {
+                webview.show();
+                webview.set_focused(self.gui.borrow().page_a_le_focus);
+            } else {
+                webview.set_focused(false);
+                webview.hide();
+            }
+        }
+        self.mettre_a_jour_titre(cible.page_title());
+        self.gui.borrow_mut().onglet_change();
+        self.window.request_redraw();
+    }
+
+    /// Ferme l'onglet numéro `index`. Fermer le dernier onglet quitte le navigateur.
+    fn fermer(&self, index: usize) {
+        let restants = {
+            let mut webviews = self.webviews.borrow_mut();
+            if index >= webviews.len() {
+                return;
+            }
+            webviews.remove(index);
+            webviews.len()
+        };
+        if restants == 0 {
+            self.quitter.set(true);
+            self.window.request_redraw();
+            return;
+        }
+        let actif = self.actif.get();
+        let nouvel_actif = if index < actif || actif >= restants {
+            actif.saturating_sub(1)
+        } else {
+            actif
+        };
+        self.activer(nouvel_actif.min(restants - 1));
+    }
+
+    fn executer(self: &Rc<Self>, commande: Commande) {
+        let nombre = self.webviews.borrow().len();
+        match commande {
+            Commande::NouvelOnglet => {
+                self.nouvel_onglet(Url::parse(PAGE_ACCUEIL).expect("Page d'accueil invalide"));
+                self.gui.borrow_mut().demander_focus_adresse();
+                return;
+            }
+            Commande::Activer(index) => {
+                self.activer(index);
+                return;
+            }
+            Commande::Fermer(index) => {
+                self.fermer(index);
+                return;
+            }
+            Commande::FermerActif => {
+                self.fermer(self.actif.get());
+                return;
+            }
+            Commande::OngletSuivant if nombre > 0 => {
+                self.activer((self.actif.get() + 1) % nombre);
+                return;
+            }
+            Commande::OngletPrecedent if nombre > 0 => {
+                self.activer((self.actif.get() + nombre - 1) % nombre);
+                return;
+            }
+            Commande::FocusAdresse => {
+                self.gui.borrow_mut().demander_focus_adresse();
+                self.window.request_redraw();
+                return;
+            }
+            _ => {}
+        }
+
+        let Some(webview) = self.webview_active() else {
+            return;
+        };
         match commande {
             Commande::Precedent => {
                 webview.go_back(1);
@@ -130,11 +243,15 @@ impl AppState {
                 webview.go_forward(1);
             }
             Commande::Recharger => webview.reload(),
+            Commande::Accueil => {
+                webview.load(Url::parse(PAGE_ACCUEIL).expect("Page d'accueil invalide"))
+            }
             Commande::Aller(texte) => {
                 if !texte.trim().is_empty() {
                     webview.load(adresse_depuis_saisie(&texte));
                 }
             }
+            _ => return,
         }
         webview.set_focused(true);
     }
@@ -147,47 +264,35 @@ impl AppState {
         self.window.set_title(&titre);
     }
 
-    /// Raccourcis clavier du navigateur. Renvoie `true` si la touche a été utilisée.
-    fn raccourci(&self, webview: &WebView, evenement: &servo::KeyboardEvent) -> bool {
+    /// Raccourcis clavier du navigateur. Renvoie la commande si la touche en est une.
+    fn raccourci(&self, evenement: &servo::KeyboardEvent) -> Option<Commande> {
         let ev = &evenement.event;
         if ev.state != KeyState::Down {
-            return false;
+            return None;
         }
         let alt = ev.modifiers.contains(Modifiers::ALT);
         let ctrl = ev.modifiers.contains(Modifiers::CONTROL);
-        match &ev.key {
-            // Alt + ← : page précédente
-            Key::Named(NamedKey::ArrowLeft) if alt => {
-                webview.go_back(1);
-                true
-            }
-            // Alt + → : page suivante
-            Key::Named(NamedKey::ArrowRight) if alt => {
-                webview.go_forward(1);
-                true
-            }
+        let maj = ev.modifiers.contains(Modifiers::SHIFT);
+        let lettre = |l: &str| matches!(&ev.key, Key::Character(c) if c.eq_ignore_ascii_case(l));
+        Some(match &ev.key {
+            // Alt + ← / Alt + → : historique
+            Key::Named(NamedKey::ArrowLeft) if alt => Commande::Precedent,
+            Key::Named(NamedKey::ArrowRight) if alt => Commande::Suivant,
             // F5 ou Ctrl + R : recharger
-            Key::Named(NamedKey::F5) => {
-                webview.reload();
-                true
-            }
-            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("r") => {
-                webview.reload();
-                true
-            }
-            // Ctrl + L : aller dans la barre d'adresse
-            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("l") => {
-                self.gui.borrow_mut().demander_focus_adresse();
-                self.window.request_redraw();
-                true
-            }
+            Key::Named(NamedKey::F5) => Commande::Recharger,
+            _ if ctrl && lettre("r") => Commande::Recharger,
+            // Ctrl + L : barre d'adresse
+            _ if ctrl && lettre("l") => Commande::FocusAdresse,
+            // Ctrl + T : nouvel onglet, Ctrl + W : fermer l'onglet
+            _ if ctrl && lettre("t") => Commande::NouvelOnglet,
+            _ if ctrl && lettre("w") => Commande::FermerActif,
+            // Ctrl + Tab / Ctrl + Maj + Tab : onglet suivant / précédent
+            Key::Named(NamedKey::Tab) if ctrl && maj => Commande::OngletPrecedent,
+            Key::Named(NamedKey::Tab) if ctrl => Commande::OngletSuivant,
             // Alt + Début : page d'accueil
-            Key::Named(NamedKey::Home) if alt => {
-                webview.load(Url::parse(PAGE_ACCUEIL).expect("Page d'accueil invalide"));
-                true
-            }
-            _ => false,
-        }
+            Key::Named(NamedKey::Home) if alt => Commande::Accueil,
+            _ => return None,
+        })
     }
 }
 
@@ -196,8 +301,34 @@ impl servo::WebViewDelegate for AppState {
         self.window.request_redraw();
     }
 
-    fn notify_page_title_changed(&self, _: WebView, titre: Option<String>) {
-        self.mettre_a_jour_titre(titre);
+    fn notify_page_title_changed(&self, webview: WebView, titre: Option<String>) {
+        if self.est_actif(&webview) {
+            self.mettre_a_jour_titre(titre);
+        }
+        // Le titre de l'onglet change aussi.
+        self.window.request_redraw();
+    }
+
+    /// Un lien `target="_blank"` ou `window.open()` : ouvrir un nouvel onglet.
+    fn request_create_new(&self, parent: WebView, requete: servo::CreateNewWebViewRequest) {
+        let webview = requete
+            .builder(self.rendering_context.clone())
+            .hidpi_scale_factor(Scale::new(self.window.scale_factor() as f32))
+            .delegate(parent.delegate())
+            .build();
+        self.ajouter_onglet(webview);
+    }
+
+    /// La page s'est fermée elle-même (`window.close()`).
+    fn notify_closed(&self, webview: WebView) {
+        let index = self
+            .webviews
+            .borrow()
+            .iter()
+            .position(|w| w.id() == webview.id());
+        if let Some(index) = index {
+            self.fermer(index);
+        }
     }
 }
 
@@ -260,18 +391,13 @@ impl ApplicationHandler<WakerEvent> for App {
             rendering_context,
             gui: RefCell::new(gui),
             webviews: Default::default(),
+            actif: Cell::new(0),
+            quitter: Cell::new(false),
             position_souris: Cell::new(DevicePoint::zero()),
             modificateurs: Cell::new(ModifiersState::empty()),
         });
 
-        let webview = WebViewBuilder::new(&app_state.servo, app_state.rendering_context.clone())
-            .url(premiere_page.clone())
-            .hidpi_scale_factor(Scale::new(app_state.window.scale_factor() as f32))
-            .delegate(app_state.clone())
-            .build();
-        webview.set_focused(true);
-
-        app_state.webviews.borrow_mut().push(webview);
+        app_state.nouvel_onglet(premiere_page.clone());
         app_state.window.request_redraw();
         *self = Self::Running(app_state);
     }
@@ -295,6 +421,10 @@ impl ApplicationHandler<WakerEvent> for App {
             event_loop.exit();
             return;
         }
+        if state.quitter.get() {
+            event_loop.exit();
+            return;
+        }
         let Some(webview) = state.webview_active() else {
             return;
         };
@@ -308,12 +438,13 @@ impl ApplicationHandler<WakerEvent> for App {
             WindowEvent::RedrawRequested => {
                 let commandes = {
                     let mut gui = state.gui.borrow_mut();
-                    let commandes = gui.update(&state.window, &webview);
+                    let onglets = state.webviews.borrow().clone();
+                    let commandes = gui.update(&state.window, &onglets, state.actif.get());
                     gui.paint(&state.window);
                     commandes
                 };
                 for commande in commandes {
-                    state.executer(&webview, commande);
+                    state.executer(commande);
                 }
                 return;
             }
@@ -325,9 +456,23 @@ impl ApplicationHandler<WakerEvent> for App {
             if state.gui.borrow().page_a_le_focus {
                 let evenement =
                     keyutils::keyboard_event_from_winit(touche, state.modificateurs.get());
-                if !state.raccourci(&webview, &evenement) {
+                if let Some(commande) = state.raccourci(&evenement) {
+                    state.executer(commande);
+                } else {
                     webview.notify_input_event(InputEvent::Keyboard(evenement));
                 }
+                return;
+            }
+            // Même quand on écrit dans la barre d'adresse, les raccourcis d'onglets marchent.
+            let evenement = keyutils::keyboard_event_from_winit(touche, state.modificateurs.get());
+            if let Some(
+                commande @ (Commande::NouvelOnglet
+                | Commande::FermerActif
+                | Commande::OngletSuivant
+                | Commande::OngletPrecedent),
+            ) = state.raccourci(&evenement)
+            {
+                state.executer(commande);
                 return;
             }
         }

@@ -53,10 +53,10 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - [ ] Changement du curseur (main sur les liens)
 
 ### Phase 2 — Interface Osmium
-- [ ] Onglets
+- [x] Onglets : barre d'onglets, + et ×, clic molette, Ctrl+T / Ctrl+W / Ctrl+Tab
 - [ ] Favoris, historique
 - [ ] Thème aux couleurs d'OsmiumOS
-- [ ] Liens qui ouvrent un nouvel onglet (`target="_blank"`)
+- [x] Liens qui ouvrent un nouvel onglet (`target="_blank"`, `window.open`)
 
 ### Phase 3 — Installation des PWA
 - [ ] Détection de `<link rel="manifest">` et bouton « Installer »

@@ -23,12 +23,39 @@ use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
-/// Action demandée par l'utilisateur dans la barre d'outils.
+/// Action demandée par l'utilisateur (barre d'outils, onglets ou raccourci clavier).
 pub enum Commande {
     Precedent,
     Suivant,
     Recharger,
+    Accueil,
     Aller(String),
+    FocusAdresse,
+    NouvelOnglet,
+    Activer(usize),
+    Fermer(usize),
+    FermerActif,
+    OngletSuivant,
+    OngletPrecedent,
+}
+
+/// Longueur maximale du titre affiché dans un onglet.
+const LONGUEUR_TITRE_ONGLET: usize = 24;
+
+/// Texte affiché dans un onglet : le titre de la page, sinon le site, sinon « Nouvel onglet ».
+fn titre_onglet(webview: &WebView) -> String {
+    let titre = webview
+        .page_title()
+        .filter(|t| !t.trim().is_empty())
+        .or_else(|| webview.url().and_then(|u| u.host_str().map(str::to_string)))
+        .unwrap_or_else(|| "Nouvel onglet".to_string());
+    let titre = titre.trim();
+    if titre.chars().count() > LONGUEUR_TITRE_ONGLET {
+        let court: String = titre.chars().take(LONGUEUR_TITRE_ONGLET - 1).collect();
+        format!("{court}…")
+    } else {
+        titre.to_string()
+    }
 }
 
 pub struct Gui {
@@ -99,6 +126,11 @@ impl Gui {
         self.hauteur_barre
     }
 
+    /// Un autre onglet est affiché : la barre d'adresse doit montrer sa page.
+    pub fn onglet_change(&mut self) {
+        self.adresse_modifiee = false;
+    }
+
     /// Demande le focus sur la barre d'adresse (raccourci Ctrl+L).
     pub fn demander_focus_adresse(&mut self) {
         self.focus_adresse_demande = true;
@@ -106,12 +138,16 @@ impl Gui {
     }
 
     /// Construit l'interface pour cette image et renvoie les actions demandées.
-    pub fn update(&mut self, window: &Window, webview: &WebView) -> Vec<Commande> {
+    pub fn update(&mut self, window: &Window, onglets: &[WebView], actif: usize) -> Vec<Commande> {
         self.rendering_context
             .make_current()
             .expect("Impossible d'activer le contexte de rendu");
 
         let mut commandes = Vec::new();
+        let Some(webview) = onglets.get(actif) else {
+            return commandes;
+        };
+        let titres: Vec<String> = onglets.iter().map(titre_onglet).collect();
 
         // Met à jour l'adresse affichée, sauf si l'utilisateur est en train de la modifier.
         if !self.adresse_modifiee {
@@ -138,6 +174,52 @@ impl Gui {
         } = self;
 
         context.run(window, |ctx| {
+            // Barre d'onglets
+            let cadre_onglets = egui::Frame::default()
+                .fill(ctx.style().visuals.faint_bg_color)
+                .inner_margin(egui::Margin::symmetric(4, 2));
+            Panel::top("onglets")
+                .frame(cadre_onglets)
+                .show_inside(ctx, |ui| {
+                    egui::ScrollArea::horizontal()
+                        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                for (index, titre) in titres.iter().enumerate() {
+                                    let onglet = ui
+                                        .add(
+                                            egui::Button::new(titre.as_str())
+                                                .selected(index == actif)
+                                                .min_size(Vec2 { x: 120.0, y: 24.0 }),
+                                        )
+                                        .on_hover_text(titre);
+                                    if onglet.clicked() {
+                                        commandes.push(Commande::Activer(index));
+                                    }
+                                    // Clic molette sur un onglet : le fermer
+                                    if onglet.middle_clicked() {
+                                        commandes.push(Commande::Fermer(index));
+                                    }
+                                    if ui
+                                        .add(bouton("×"))
+                                        .on_hover_text("Fermer l'onglet (Ctrl+W)")
+                                        .clicked()
+                                    {
+                                        commandes.push(Commande::Fermer(index));
+                                    }
+                                    ui.separator();
+                                }
+                                if ui
+                                    .add(bouton("+"))
+                                    .on_hover_text("Nouvel onglet (Ctrl+T)")
+                                    .clicked()
+                                {
+                                    commandes.push(Commande::NouvelOnglet);
+                                }
+                            });
+                        });
+                });
+
             let frame = egui::Frame::default()
                 .fill(ctx.style().visuals.window_fill)
                 .inner_margin(4.0);
