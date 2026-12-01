@@ -55,7 +55,7 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 ### Phase 2 — Interface Osmium
 - [x] Onglets : barre d'onglets, + et ×, clic molette, Ctrl+T / Ctrl+W / Ctrl+Tab
 - [ ] Favoris, historique
-- [ ] Thème aux couleurs d'OsmiumOS
+- [x] Thème aux couleurs d'OsmiumOS (sombre bleu nuit, accents bleu/violet)
 - [x] Liens qui ouvrent un nouvel onglet (`target="_blank"`, `window.open`)
 
 ### Phase 3 — Installation des PWA
@@ -79,3 +79,4 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - 2026-11-30 — Barre d'adresse egui + boutons, fenêtre maximisée.
 - 2026-12-01 — Barre d'adresse validée sur OsmiumOS. Polices CJK/emoji ajoutées aux dépendances.
 - 2026-12-01 — Onglets.
+- 2026-12-01 — Style OsmiumOS.
