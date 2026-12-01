@@ -9,6 +9,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -69,3 +72,15 @@ jobs:
           name: ${{ matrix.binaire }}-linux-x86_64
           path: dist/${{ matrix.binaire }}
           retention-days: 14
+
+      # Sur main uniquement : publie le binaire dans la release « dernier »,
+      # que scripts/mettre-a-jour.sh télécharge tout seul.
+      - name: Publication dans la release « dernier »
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view dernier >/dev/null 2>&1 || \
+            gh release create dernier --title "Dernière version" --prerelease \
+              --notes "Compilée automatiquement à chaque modification de main. Installer avec scripts/mettre-a-jour.sh" || true
+          gh release upload dernier "dist/${{ matrix.binaire }}" --clobber

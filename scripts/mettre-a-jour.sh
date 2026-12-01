@@ -1,41 +1,48 @@
 #!/usr/bin/env bash
-# Installe la dernière version d'Osmium Browser téléchargée depuis GitHub.
+# Met à jour Osmium Browser.
 #
-# 1. Télécharger le zip dans GitHub > Actions > dernière compilation > Artifacts
-# 2. Lancer : ~/osmium-browser/scripts/mettre-a-jour.sh
-#
-# Le script prend le zip le plus récent dans Téléchargements (même s'il s'appelle
-# « … (3).zip »), l'installe, puis supprime les zips devenus inutiles.
+#   ~/osmium-browser/scripts/mettre-a-jour.sh          -> télécharge la dernière version tout seul
+#   ~/osmium-browser/scripts/mettre-a-jour.sh plus     -> idem pour Osmium Browser+
+#   ~/osmium-browser/scripts/mettre-a-jour.sh zip      -> installe le zip le plus récent des
+#                                                         Téléchargements (pour tester une branche)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-DOSSIER=""
-for d in "$HOME/Téléchargements" "$HOME/Downloads"; do
-    if [ -d "$d" ]; then DOSSIER="$d"; break; fi
-done
-if [ -z "$DOSSIER" ]; then
-    echo "Dossier Téléchargements introuvable."
-    exit 1
-fi
-
-# Zip le plus récent (communauté uniquement, pas la version plus)
-ZIP=$(ls -t "$DOSSIER"/osmium-browser-linux-x86_64*.zip 2>/dev/null | head -n 1 || true)
-if [ -z "$ZIP" ]; then
-    echo "Aucun zip osmium-browser-linux-x86_64 dans $DOSSIER."
-    echo "Télécharge-le d'abord : GitHub > Actions > dernière compilation > Artifacts"
-    exit 1
-fi
-echo "==> Zip le plus récent : $ZIP"
+DEPOT="Meifutakato/osmium-browser"
+MODE="${1:-auto}"
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-unzip -q -o "$ZIP" -d "$TMP"
 
+if [ "$MODE" = "zip" ]; then
+    DOSSIER=""
+    for d in "$HOME/Téléchargements" "$HOME/Downloads"; do
+        if [ -d "$d" ]; then DOSSIER="$d"; break; fi
+    done
+    ZIP=$(ls -t "$DOSSIER"/osmium-browser-linux-x86_64*.zip 2>/dev/null | head -n 1 || true)
+    if [ -z "$ZIP" ]; then
+        echo "Aucun zip osmium-browser-linux-x86_64 dans ${DOSSIER:-Téléchargements}."
+        exit 1
+    fi
+    echo "==> Zip le plus récent : $ZIP"
+    unzip -q -o "$ZIP" -d "$TMP"
+    ./scripts/installer.sh "$TMP/osmium-browser"
+    rm -f "$DOSSIER"/osmium-browser-linux-x86_64*.zip
+    echo "==> Zips supprimés de $DOSSIER"
+    exit 0
+fi
+
+BINAIRE="osmium-browser"
+[ "$MODE" = "plus" ] && BINAIRE="osmium-browser-plus"
+
+URL="https://github.com/$DEPOT/releases/download/dernier/$BINAIRE"
+echo "==> Téléchargement de la dernière version : $URL"
+if ! curl -fL --progress-bar -o "$TMP/osmium-browser" "$URL"; then
+    echo "Téléchargement impossible (pas de connexion, ou compilation pas encore terminée)."
+    echo "Vérifie l'onglet Actions sur GitHub, ou utilise : $0 zip"
+    exit 1
+fi
+chmod +x "$TMP/osmium-browser"
 ./scripts/installer.sh "$TMP/osmium-browser"
-
-# Ménage : on supprime tous les zips et l'ancien dossier décompressé
-rm -f "$DOSSIER"/osmium-browser-linux-x86_64*.zip
-rm -rf "$DOSSIER/osmium-browser-linux-x86_64"
-echo "==> Zips supprimés de $DOSSIER"
 echo "==> Lance le navigateur avec : osmium-browser"

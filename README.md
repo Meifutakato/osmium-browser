@@ -11,7 +11,9 @@ Deux versions, un seul code :
 
 ## Récupérer le navigateur sans compiler
 
-Chaque modification est compilée automatiquement par GitHub :
+Le plus simple : `./scripts/mettre-a-jour.sh` télécharge et installe la dernière version.
+
+Chaque modification est aussi compilée par GitHub :
 onglet **Actions** → dernière exécution réussie → **Artifacts** → `osmium-browser-linux-x86_64`.
 
 Il faut quand même les bibliothèques de Servo : `sudo ./scripts/install-deps-arch.sh`
