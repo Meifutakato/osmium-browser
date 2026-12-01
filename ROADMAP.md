@@ -83,3 +83,4 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - 2026-12-01 — Onglets.
 - 2026-12-01 — Style OsmiumOS.
 - 2026-12-01 — Favoris et historique.
+- 2026-12-01 — Installation des PWA (phase 3).
