@@ -80,3 +80,4 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - 2026-12-01 — Barre d'adresse validée sur OsmiumOS. Polices CJK/emoji ajoutées aux dépendances.
 - 2026-12-01 — Onglets.
 - 2026-12-01 — Style OsmiumOS.
+- 2026-12-01 — Favoris et historique.
