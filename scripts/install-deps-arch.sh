@@ -15,13 +15,16 @@ pacman -S --needed --noconfirm \
     libx11 libxcursor libxrandr libxi libxkbcommon libxkbcommon-x11 \
     mesa vulkan-icd-loader \
     gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav \
-    rustup \
     noto-fonts noto-fonts-cjk noto-fonts-emoji
 
-# Rust : rustup lira rust-toolchain.toml et installera la bonne version tout seul.
-UTILISATEUR="${SUDO_USER:-}"
-if [ -n "$UTILISATEUR" ]; then
-    sudo -u "$UTILISATEUR" rustup default stable
+# Rust (seulement utile pour compiler soi-même). Si Rust est déjà installé
+# (paquet « rust » ou « rustup »), on n'y touche pas : les deux sont en conflit.
+if ! pacman -Qq rust >/dev/null 2>&1 && ! pacman -Qq rustup >/dev/null 2>&1; then
+    pacman -S --needed --noconfirm rustup
+    UTILISATEUR="${SUDO_USER:-}"
+    if [ -n "$UTILISATEUR" ]; then
+        sudo -u "$UTILISATEUR" rustup default stable
+    fi
 fi
 
 echo "==> Dépendances installées. Tu peux lancer : ./scripts/build.sh --low-ram"
