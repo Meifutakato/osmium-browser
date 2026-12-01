@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a2366"/>
+      <stop offset="1" stop-color="#0b0f2e"/>
+    </linearGradient>
+    <linearGradient id="planete" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5b7cff"/>
+      <stop offset="1" stop-color="#9b6bff"/>
+    </linearGradient>
+    <linearGradient id="anneau" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7fd3ff"/>
+      <stop offset="0.5" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#c9a8ff"/>
+    </linearGradient>
+  </defs>
+  <!-- Fond arrondi bleu nuit -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#fond)"/>
+  <!-- Arrière de l'anneau (derrière la planète) -->
+  <path d="M38 150 C 30 128, 120 86, 196 92 C 226 95, 230 108, 218 120"
+        fill="none" stroke="url(#anneau)" stroke-width="10" stroke-linecap="round" opacity="0.55"/>
+  <!-- Planète / globe -->
+  <circle cx="128" cy="128" r="66" fill="url(#planete)"/>
+  <!-- Méridiens et parallèles du globe (le « web ») -->
+  <g fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="5">
+    <ellipse cx="128" cy="128" rx="28" ry="66"/>
+    <line x1="128" y1="62" x2="128" y2="194"/>
+    <line x1="62" y1="128" x2="194" y2="128"/>
+    <path d="M70 98 Q128 112 186 98"/>
+    <path d="M70 158 Q128 144 186 158"/>
+  </g>
+  <!-- Avant de l'anneau (devant la planète) -->
+  <path d="M218 120 C 206 140, 120 176, 62 168 C 40 165, 32 158, 38 150"
+        fill="none" stroke="url(#anneau)" stroke-width="12" stroke-linecap="round"/>
+  <!-- Petite étoile -->
+  <circle cx="200" cy="58" r="7" fill="#ffffff"/>
+  <circle cx="200" cy="58" r="14" fill="#ffffff" opacity="0.15"/>
+</svg>

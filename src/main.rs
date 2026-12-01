@@ -53,7 +53,39 @@ const PAGE_ACCUEIL: &str = "https://duckduckgo.com/";
 /// Moteur de recherche utilisé quand le texte saisi n'est pas une adresse.
 const RECHERCHE: &str = "https://duckduckgo.com/?q=";
 
+/// En cas de plantage, écrit l'erreur et la pile d'appels dans
+/// `~/.local/share/osmium-browser/plantages.log` (à envoyer pour corriger le bug).
+fn installer_journal_plantages() {
+    let par_defaut = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let pile = std::backtrace::Backtrace::force_capture();
+        let date = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let texte = format!(
+            "===== Plantage (horodatage {date}, version {}) =====\n{info}\n\n{pile}\n\n",
+            env!("CARGO_PKG_VERSION")
+        );
+        if let Some(dossier) = pwa::dossier_donnees() {
+            let _ = std::fs::create_dir_all(&dossier);
+            let chemin = dossier.join("plantages.log");
+            if let Ok(mut fichier) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&chemin)
+            {
+                use std::io::Write;
+                let _ = fichier.write_all(texte.as_bytes());
+                eprintln!("Plantage enregistré dans {}", chemin.display());
+            }
+        }
+        par_defaut(info);
+    }));
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
+    installer_journal_plantages();
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .expect("Impossible d'installer le fournisseur de cryptographie");
@@ -75,6 +107,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             _ => {}
         }
     }
+    // Sans adresse donnée, on rouvre les onglets de la dernière fois.
+    let restaurer = adresse.is_none() && !mode_app;
     let premiere_page = adresse
         .map(|texte| adresse_depuis_saisie(&texte))
         .unwrap_or_else(|| Url::parse(PAGE_ACCUEIL).expect("Page d'accueil invalide"));
@@ -87,8 +121,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         waker: Waker::new(&event_loop),
         premiere_page,
         app,
+        restaurer,
     };
     Ok(event_loop.run_app(&mut app)?)
+}
+
+/// La fenêtre est réduite (minimisée) ou de taille nulle : rien à dessiner.
+fn est_reduite(window: &Window) -> bool {
+    let taille = window.inner_size();
+    window.is_minimized() == Some(true) || taille.width == 0 || taille.height == 0
 }
 
 /// Transforme ce que tape l'utilisateur en adresse :
@@ -206,6 +247,28 @@ impl AppState {
         self.window.request_redraw();
     }
 
+    /// Enregistre les onglets ouverts, pour les rouvrir au prochain démarrage.
+    fn sauver_session(&self) {
+        if self.mode_app {
+            return;
+        }
+        let urls: Vec<String> = self
+            .webviews
+            .borrow()
+            .iter()
+            .filter_map(|w| w.url())
+            .filter(|u| matches!(u.scheme(), "http" | "https" | "file"))
+            .map(|u| u.to_string())
+            .collect();
+        if let Ok(mut donnees) = self.donnees.try_borrow_mut() {
+            if donnees.session != urls || donnees.session_onglet_actif != self.actif.get() {
+                donnees.session = urls;
+                donnees.session_onglet_actif = self.actif.get();
+                donnees.sauvegarder();
+            }
+        }
+    }
+
     /// Ferme l'onglet numéro `index`. Fermer le dernier onglet quitte le navigateur.
     fn fermer(&self, index: usize) {
         let restants = {
@@ -216,6 +279,7 @@ impl AppState {
             webviews.remove(index);
             webviews.len()
         };
+        self.sauver_session();
         if restants == 0 {
             self.quitter.set(true);
             self.window.request_redraw();
@@ -458,6 +522,7 @@ impl servo::WebViewDelegate for AppState {
                     donnees.sauvegarder();
                 }
             }
+            self.sauver_session();
         }
         self.window.request_redraw();
     }
@@ -491,6 +556,8 @@ enum App {
         premiere_page: Url,
         /// `Some(id)` : fenêtre d'application web installée.
         app: Option<String>,
+        /// Rouvrir les onglets de la session précédente.
+        restaurer: bool,
     },
     Running(Rc<AppState>),
 }
@@ -501,6 +568,7 @@ impl ApplicationHandler<WakerEvent> for App {
             waker,
             premiere_page,
             app,
+            restaurer,
         } = self
         else {
             return;
@@ -586,7 +654,26 @@ impl ApplicationHandler<WakerEvent> for App {
             modificateurs: Cell::new(ModifiersState::empty()),
         });
 
-        app_state.nouvel_onglet(premiere_page.clone());
+        let session = if *restaurer {
+            let donnees = app_state.donnees.borrow();
+            let urls: Vec<Url> = donnees
+                .session
+                .iter()
+                .filter_map(|u| Url::parse(u).ok())
+                .collect();
+            (!urls.is_empty()).then(|| (urls, donnees.session_onglet_actif))
+        } else {
+            None
+        };
+        match session {
+            Some((urls, actif)) => {
+                for url in urls {
+                    app_state.nouvel_onglet(url);
+                }
+                app_state.activer(actif.min(app_state.webviews.borrow().len() - 1));
+            }
+            None => app_state.nouvel_onglet(premiere_page.clone()),
+        }
         app_state.window.request_redraw();
         *self = Self::Running(app_state);
     }
@@ -624,8 +711,16 @@ impl ApplicationHandler<WakerEvent> for App {
         // 1. Redimensionnement et dessin.
         match &event {
             WindowEvent::Resized(taille) => {
-                state.window_rendering_context.resize(*taille);
-                state.window.request_redraw();
+                // Fenêtre réduite : taille 0. Redimensionner le rendu à 0 fait planter
+                // le pilote graphique, donc on attend que la fenêtre revienne.
+                if taille.width > 0 && taille.height > 0 {
+                    state.window_rendering_context.resize(*taille);
+                    state.window.request_redraw();
+                }
+                return;
+            }
+            WindowEvent::RedrawRequested if est_reduite(&state.window) => {
+                return;
             }
             WindowEvent::RedrawRequested => {
                 let commandes = {

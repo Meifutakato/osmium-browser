@@ -162,7 +162,7 @@ pub fn installer(manifeste_url: &Url, page: &Url) -> Result<String, String> {
     fs::create_dir_all(&dossier).map_err(|e| e.to_string())?;
 
     // Icône (si elle échoue, on garde l'icône générique du navigateur).
-    let mut icone = "web-browser".to_string();
+    let mut icone = "osmium-browser".to_string();
     if let Some(url_icone) = choisir_icone(&manifeste, manifeste_url) {
         if let Ok(octets) = telecharger(&url_icone) {
             let extension = if url_icone.path().to_lowercase().ends_with(".svg") {

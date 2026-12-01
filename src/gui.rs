@@ -387,7 +387,7 @@ impl Gui {
                                 // Bouton « Installer » quand la page est une application web
                                 if *peut_installer {
                                     let installer = egui::Button::new(
-                                        egui::RichText::new("⤓ Installer l'appli")
+                                        egui::RichText::new("Installer l'appli")
                                             .color(egui::Color32::WHITE),
                                     )
                                     .fill(OSMIUM_BLEU)

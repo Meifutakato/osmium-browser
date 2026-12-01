@@ -32,6 +32,14 @@ fi
 
 echo "==> Binaire trouvé : $BINAIRE"
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
+
+# Icône d'Osmium Browser (menu des applications, barre des tâches)
+DOSSIER_ICONES="$HOME/.local/share/icons/hicolor/scalable/apps"
+mkdir -p "$DOSSIER_ICONES"
+if [ -f data/osmium-browser.svg ]; then
+    install -m 644 data/osmium-browser.svg "$DOSSIER_ICONES/osmium-browser.svg"
+    gtk-update-icon-cache -q -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+fi
 install -m 755 "$BINAIRE" "$HOME/.local/bin/osmium-browser"
 
 cat > "$HOME/.local/share/applications/osmium-browser.desktop" <<EOF
@@ -41,7 +49,7 @@ Name=Osmium Browser
 GenericName=Navigateur web
 Comment=Navigateur web d'OsmiumOS basé sur Servo
 Exec=$HOME/.local/bin/osmium-browser %u
-Icon=web-browser
+Icon=osmium-browser
 Terminal=false
 Categories=Network;WebBrowser;
 MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;

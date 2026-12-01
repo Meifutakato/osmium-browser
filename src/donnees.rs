@@ -37,6 +37,11 @@ pub struct Donnees {
     /// Du plus ancien au plus récent.
     #[serde(default)]
     pub historique: Vec<Visite>,
+    /// Onglets ouverts à la dernière fermeture (restaurés au démarrage).
+    #[serde(default)]
+    pub session: Vec<String>,
+    #[serde(default)]
+    pub session_onglet_actif: usize,
 }
 
 impl Donnees {

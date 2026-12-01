@@ -36,6 +36,19 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 3. Rebaser `osmium-patches` du fork sur ce même commit.
 4. Vérifier que la compilation GitHub Actions passe pour les deux versions.
 
+## Phase 3bis — Stabilité, fonctionnalités, esthétique (ordre validé le 02/12/2026)
+- [x] Journal des plantages : `~/.local/share/osmium-browser/plantages.log`
+- [x] Fenêtre réduite : ne plante plus (redimensionnement à 0 ignoré)
+- [x] Icône Osmium Browser (menu, barre des tâches) + nom de fenêtre
+- [x] Restauration des onglets au démarrage
+- [ ] Page d'erreur claire (pas de connexion, adresse fausse)
+- [ ] Favicons dans les onglets et les favoris
+- [ ] Vraies icônes pour les boutons
+- [ ] Page « Nouvel onglet » Osmium
+- [ ] Page « Applications installées » (liste, désinstaller)
+- [ ] Suggestions dans la barre d'adresse
+- [ ] Zoom (Ctrl+ / Ctrl−), menu clic droit, curseur main sur les liens
+
 ## Phases
 
 ### Phase 1 — Navigateur de base ⏳ en cours
