@@ -15,7 +15,8 @@ pacman -S --needed --noconfirm \
     libx11 libxcursor libxrandr libxi libxkbcommon libxkbcommon-x11 \
     mesa vulkan-icd-loader \
     gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav \
-    rustup
+    rustup \
+    noto-fonts noto-fonts-cjk noto-fonts-emoji
 
 # Rust : rustup lira rust-toolchain.toml et installera la bonne version tout seul.
 UTILISATEUR="${SUDO_USER:-}"
