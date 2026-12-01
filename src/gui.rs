@@ -101,8 +101,10 @@ impl Gui {
         );
         context.egui_ctx.options_mut(|options| {
             options.zoom_with_keyboard = false;
-            options.fallback_theme = egui::Theme::Light;
+            options.fallback_theme = egui::Theme::Dark;
+            options.theme_preference = egui::ThemePreference::Dark;
         });
+        appliquer_theme_osmium(&context.egui_ctx);
 
         Self {
             rendering_context,
@@ -176,8 +178,13 @@ impl Gui {
         context.run(window, |ctx| {
             // Barre d'onglets
             let cadre_onglets = egui::Frame::default()
-                .fill(ctx.style().visuals.faint_bg_color)
-                .inner_margin(egui::Margin::symmetric(4, 2));
+                .fill(OSMIUM_FOND_ONGLETS)
+                .inner_margin(egui::Margin {
+                    left: 8,
+                    right: 8,
+                    top: 6,
+                    bottom: 0,
+                });
             Panel::top("onglets")
                 .frame(cadre_onglets)
                 .show_inside(ctx, |ui| {
@@ -190,7 +197,7 @@ impl Gui {
                                         .add(
                                             egui::Button::new(titre.as_str())
                                                 .selected(index == actif)
-                                                .min_size(Vec2 { x: 120.0, y: 24.0 }),
+                                                .min_size(Vec2 { x: 160.0, y: 32.0 }),
                                         )
                                         .on_hover_text(titre);
                                     if onglet.clicked() {
@@ -222,7 +229,7 @@ impl Gui {
 
             let frame = egui::Frame::default()
                 .fill(ctx.style().visuals.window_fill)
-                .inner_margin(4.0);
+                .inner_margin(egui::Margin::symmetric(8, 6));
             let barre = Panel::top("barre_outils")
                 .frame(frame)
                 .show_inside(ctx, |ui| {
@@ -262,7 +269,8 @@ impl Gui {
                                 ui.available_size(),
                                 egui::TextEdit::singleline(adresse)
                                     .id(id_adresse)
-                                    .hint_text("Rechercher ou saisir une adresse"),
+                                    .hint_text("Rechercher ou saisir une adresse")
+                                    .margin(egui::Margin::symmetric(12, 7)),
                             );
 
                             if champ.changed() {
@@ -367,5 +375,74 @@ impl Gui {
 fn bouton(texte: &str) -> egui::Button<'_> {
     egui::Button::new(texte)
         .frame(false)
-        .min_size(Vec2 { x: 24.0, y: 24.0 })
+        .min_size(Vec2 { x: 32.0, y: 32.0 })
+}
+
+// Couleurs d'OsmiumOS (reprises de l'interface du système : bleu nuit + dégradé bleu/violet).
+const OSMIUM_FOND: egui::Color32 = egui::Color32::from_rgb(0x0d, 0x12, 0x33);
+const OSMIUM_FOND_ONGLETS: egui::Color32 = egui::Color32::from_rgb(0x08, 0x0b, 0x24);
+const OSMIUM_CHAMP: egui::Color32 = egui::Color32::from_rgb(0x17, 0x1e, 0x47);
+const OSMIUM_SURVOL: egui::Color32 = egui::Color32::from_rgb(0x1f, 0x29, 0x5c);
+const OSMIUM_ACTIF: egui::Color32 = egui::Color32::from_rgb(0x2b, 0x37, 0x78);
+const OSMIUM_BLEU: egui::Color32 = egui::Color32::from_rgb(0x5b, 0x7c, 0xff);
+const OSMIUM_VIOLET: egui::Color32 = egui::Color32::from_rgb(0x9b, 0x6b, 0xff);
+const OSMIUM_TEXTE: egui::Color32 = egui::Color32::from_rgb(0xe6, 0xe9, 0xff);
+const OSMIUM_TEXTE_DOUX: egui::Color32 = egui::Color32::from_rgb(0x9a, 0xa3, 0xd6);
+
+/// Thème sombre aux couleurs d'OsmiumOS : coins arrondis, boutons plus grands.
+fn appliquer_theme_osmium(ctx: &egui::Context) {
+    use egui::{CornerRadius, FontId, Stroke, TextStyle};
+
+    ctx.all_styles_mut(|style| {
+        let v = &mut style.visuals;
+        *v = egui::Visuals::dark();
+        v.panel_fill = OSMIUM_FOND;
+        v.window_fill = OSMIUM_FOND;
+        v.faint_bg_color = OSMIUM_FOND_ONGLETS;
+        v.extreme_bg_color = OSMIUM_CHAMP;
+        v.hyperlink_color = OSMIUM_BLEU;
+        v.override_text_color = Some(OSMIUM_TEXTE);
+        v.selection.bg_fill = OSMIUM_BLEU;
+        v.selection.stroke = Stroke::new(1.0, egui::Color32::WHITE);
+        v.text_cursor.stroke = Stroke::new(2.0, OSMIUM_VIOLET);
+
+        let arrondi = CornerRadius::same(10);
+        let w = &mut v.widgets;
+        w.noninteractive.bg_fill = OSMIUM_FOND;
+        w.noninteractive.bg_stroke = Stroke::new(1.0, OSMIUM_SURVOL);
+        w.noninteractive.fg_stroke = Stroke::new(1.0, OSMIUM_TEXTE_DOUX);
+        w.noninteractive.corner_radius = arrondi;
+
+        w.inactive.bg_fill = OSMIUM_CHAMP;
+        w.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+        w.inactive.bg_stroke = Stroke::NONE;
+        w.inactive.fg_stroke = Stroke::new(1.0, OSMIUM_TEXTE);
+        w.inactive.corner_radius = arrondi;
+
+        w.hovered.bg_fill = OSMIUM_SURVOL;
+        w.hovered.weak_bg_fill = OSMIUM_SURVOL;
+        w.hovered.bg_stroke = Stroke::new(1.0, OSMIUM_BLEU);
+        w.hovered.fg_stroke = Stroke::new(1.5, egui::Color32::WHITE);
+        w.hovered.corner_radius = arrondi;
+        w.hovered.expansion = 0.0;
+
+        w.active.bg_fill = OSMIUM_ACTIF;
+        w.active.weak_bg_fill = OSMIUM_ACTIF;
+        w.active.bg_stroke = Stroke::new(1.0, OSMIUM_VIOLET);
+        w.active.fg_stroke = Stroke::new(1.5, egui::Color32::WHITE);
+        w.active.corner_radius = arrondi;
+        w.active.expansion = 0.0;
+
+        w.open = w.active.clone();
+
+        // Texte un peu plus grand que celui d'egui par défaut.
+        style
+            .text_styles
+            .insert(TextStyle::Body, FontId::proportional(15.0));
+        style
+            .text_styles
+            .insert(TextStyle::Button, FontId::proportional(15.0));
+        style.spacing.item_spacing = Vec2 { x: 6.0, y: 4.0 };
+        style.spacing.button_padding = Vec2 { x: 10.0, y: 6.0 };
+    });
 }
