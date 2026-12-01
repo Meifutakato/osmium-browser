@@ -54,7 +54,7 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 
 ### Phase 2 — Interface Osmium
 - [x] Onglets : barre d'onglets, + et ×, clic molette, Ctrl+T / Ctrl+W / Ctrl+Tab
-- [ ] Favoris, historique
+- [x] Favoris (★, Ctrl+D, barre des favoris) et historique (🕘, Ctrl+H, recherche) — ~/.local/share/osmium-browser/donnees.json
 - [x] Thème aux couleurs d'OsmiumOS (sombre bleu nuit, accents bleu/violet)
 - [x] Liens qui ouvrent un nouvel onglet (`target="_blank"`, `window.open`)
 

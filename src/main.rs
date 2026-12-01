@@ -10,6 +10,7 @@
 //!
 //! Utilisation : `osmium-browser [adresse ou recherche]`
 
+mod donnees;
 mod gui;
 mod keyutils;
 
@@ -34,6 +35,7 @@ use winit::keyboard::ModifiersState;
 use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use winit::window::{Window, WindowId};
 
+use crate::donnees::Donnees;
 use crate::gui::{Commande, Gui};
 
 /// Nom affiché dans la barre de titre.
@@ -102,6 +104,8 @@ struct AppState {
     actif: Cell<usize>,
     /// Le dernier onglet a été fermé : quitter le navigateur.
     quitter: Cell<bool>,
+    /// Favoris et historique.
+    donnees: RefCell<Donnees>,
     /// Dernière position connue de la souris dans la fenêtre (pixels physiques).
     position_souris: Cell<DevicePoint>,
     /// Touches de modification enfoncées (Ctrl, Alt, Maj, Super).
@@ -128,7 +132,9 @@ impl AppState {
     fn point_dans_page(&self) -> Option<DevicePoint> {
         let p = self.position_souris.get();
         let hauteur = self.hauteur_barre_px();
-        (p.y >= hauteur).then(|| DevicePoint::new(p.x, p.y - hauteur))
+        // Sous les barres, et pas sur une fenêtre de l'interface (historique…).
+        (p.y >= hauteur && !self.gui.borrow().pointeur_sur_interface())
+            .then(|| DevicePoint::new(p.x, p.y - hauteur))
     }
 
     /// Ajoute un onglet déjà créé et l'affiche.
@@ -224,6 +230,29 @@ impl AppState {
                 self.activer((self.actif.get() + nombre - 1) % nombre);
                 return;
             }
+            Commande::BasculerHistorique => {
+                self.gui.borrow_mut().basculer_historique();
+                self.window.request_redraw();
+                return;
+            }
+            Commande::EffacerHistorique => {
+                let mut donnees = self.donnees.borrow_mut();
+                donnees.effacer_historique();
+                donnees.sauvegarder();
+                self.window.request_redraw();
+                return;
+            }
+            Commande::SupprimerFavori(url) => {
+                let mut donnees = self.donnees.borrow_mut();
+                donnees.supprimer_favori(&url);
+                donnees.sauvegarder();
+                self.window.request_redraw();
+                return;
+            }
+            Commande::OuvrirDansNouvelOnglet(texte) => {
+                self.nouvel_onglet(adresse_depuis_saisie(&texte));
+                return;
+            }
             Commande::FocusAdresse => {
                 self.gui.borrow_mut().demander_focus_adresse();
                 self.window.request_redraw();
@@ -250,6 +279,14 @@ impl AppState {
                 if !texte.trim().is_empty() {
                     webview.load(adresse_depuis_saisie(&texte));
                 }
+            }
+            Commande::BasculerFavori => {
+                if let Some(url) = webview.url() {
+                    let mut donnees = self.donnees.borrow_mut();
+                    donnees.basculer_favori(&url, webview.page_title());
+                    donnees.sauvegarder();
+                }
+                self.window.request_redraw();
             }
             _ => return,
         }
@@ -291,6 +328,9 @@ impl AppState {
             Key::Named(NamedKey::Tab) if ctrl => Commande::OngletSuivant,
             // Alt + Début : page d'accueil
             Key::Named(NamedKey::Home) if alt => Commande::Accueil,
+            // Ctrl + D : favori, Ctrl + H : historique
+            _ if ctrl && lettre("d") => Commande::BasculerFavori,
+            _ if ctrl && lettre("h") => Commande::BasculerHistorique,
             _ => return None,
         })
     }
@@ -302,10 +342,32 @@ impl servo::WebViewDelegate for AppState {
     }
 
     fn notify_page_title_changed(&self, webview: WebView, titre: Option<String>) {
+        // try_borrow_mut : si l'interface est en train de lire les données, on n'insiste pas.
+        if let (Some(url), Some(t), Ok(mut donnees)) = (
+            webview.url(),
+            titre.as_deref(),
+            self.donnees.try_borrow_mut(),
+        ) {
+            if donnees.mettre_a_jour_titre(&url, t) {
+                donnees.sauvegarder();
+            }
+        }
         if self.est_actif(&webview) {
             self.mettre_a_jour_titre(titre);
         }
         // Le titre de l'onglet change aussi.
+        self.window.request_redraw();
+    }
+
+    /// Page chargée : on l'ajoute à l'historique.
+    fn notify_load_status_changed(&self, webview: WebView, statut: servo::LoadStatus) {
+        if statut == servo::LoadStatus::Complete {
+            if let (Some(url), Ok(mut donnees)) = (webview.url(), self.donnees.try_borrow_mut()) {
+                if donnees.ajouter_visite(&url, webview.page_title()) {
+                    donnees.sauvegarder();
+                }
+            }
+        }
         self.window.request_redraw();
     }
 
@@ -393,6 +455,7 @@ impl ApplicationHandler<WakerEvent> for App {
             webviews: Default::default(),
             actif: Cell::new(0),
             quitter: Cell::new(false),
+            donnees: RefCell::new(Donnees::charger()),
             position_souris: Cell::new(DevicePoint::zero()),
             modificateurs: Cell::new(ModifiersState::empty()),
         });
@@ -439,7 +502,9 @@ impl ApplicationHandler<WakerEvent> for App {
                 let commandes = {
                     let mut gui = state.gui.borrow_mut();
                     let onglets = state.webviews.borrow().clone();
-                    let commandes = gui.update(&state.window, &onglets, state.actif.get());
+                    let donnees = state.donnees.borrow();
+                    let commandes =
+                        gui.update(&state.window, &onglets, state.actif.get(), &donnees);
                     gui.paint(&state.window);
                     commandes
                 };
@@ -469,7 +534,8 @@ impl ApplicationHandler<WakerEvent> for App {
                 commande @ (Commande::NouvelOnglet
                 | Commande::FermerActif
                 | Commande::OngletSuivant
-                | Commande::OngletPrecedent),
+                | Commande::OngletPrecedent
+                | Commande::BasculerHistorique),
             ) = state.raccourci(&evenement)
             {
                 state.executer(commande);

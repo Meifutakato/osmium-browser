@@ -27,7 +27,10 @@ servo = { git = "https://github.com/servo/servo", rev = "0b15b34c2a2eaf9f7dc8d65
 egui = "0.34.3"
 egui-winit = { version = "0.34.3", default-features = false, features = ["clipboard", "wayland"] }
 egui_glow = { version = "0.34.3", features = ["winit"] }
+dirs = "6"
 euclid = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 rustls = { version = "0.23", default-features = false, features = ["logging", "std", "tls12", "aws_lc_rs"] }
 tracing = "0.1.44"
 url = "2.5"

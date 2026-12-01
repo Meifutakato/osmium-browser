@@ -11,6 +11,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::donnees::Donnees;
 use egui::text::{CCursor, CCursorRange};
 use egui::text_edit::TextEditState;
 use egui::{Key, LayerId, PaintCallback, Panel, Vec2};
@@ -37,6 +38,14 @@ pub enum Commande {
     FermerActif,
     OngletSuivant,
     OngletPrecedent,
+    /// Ajouter / retirer la page des favoris (Ctrl+D).
+    BasculerFavori,
+    SupprimerFavori(String),
+    /// Ouvrir une adresse dans un nouvel onglet (clic molette sur un favori…).
+    OuvrirDansNouvelOnglet(String),
+    /// Afficher / cacher l'historique (Ctrl+H).
+    BasculerHistorique,
+    EffacerHistorique,
 }
 
 /// Longueur maximale du titre affiché dans un onglet.
@@ -74,6 +83,10 @@ pub struct Gui {
     selection_en_attente: bool,
     /// Le clavier va à la page web (true) ou à la barre d'outils (false).
     pub page_a_le_focus: bool,
+    /// Fenêtre de l'historique ouverte.
+    historique_ouvert: bool,
+    /// Texte tapé dans la recherche de l'historique.
+    recherche_historique: String,
 }
 
 impl Drop for Gui {
@@ -115,6 +128,8 @@ impl Gui {
             focus_adresse_demande: false,
             selection_en_attente: false,
             page_a_le_focus: true,
+            historique_ouvert: false,
+            recherche_historique: String::new(),
         }
     }
 
@@ -133,6 +148,16 @@ impl Gui {
         self.adresse_modifiee = false;
     }
 
+    /// Ouvre ou ferme la fenêtre de l'historique (Ctrl+H).
+    pub fn basculer_historique(&mut self) {
+        self.historique_ouvert = !self.historique_ouvert;
+    }
+
+    /// La souris est-elle sur un élément de l'interface (barres, fenêtre de l'historique…) ?
+    pub fn pointeur_sur_interface(&self) -> bool {
+        self.context.egui_ctx.is_pointer_over_area()
+    }
+
     /// Demande le focus sur la barre d'adresse (raccourci Ctrl+L).
     pub fn demander_focus_adresse(&mut self) {
         self.focus_adresse_demande = true;
@@ -140,7 +165,13 @@ impl Gui {
     }
 
     /// Construit l'interface pour cette image et renvoie les actions demandées.
-    pub fn update(&mut self, window: &Window, onglets: &[WebView], actif: usize) -> Vec<Commande> {
+    pub fn update(
+        &mut self,
+        window: &Window,
+        onglets: &[WebView],
+        actif: usize,
+        donnees: &Donnees,
+    ) -> Vec<Commande> {
         self.rendering_context
             .make_current()
             .expect("Impossible d'activer le contexte de rendu");
@@ -159,6 +190,8 @@ impl Gui {
         }
         let peut_reculer = webview.can_go_back();
         let peut_avancer = webview.can_go_forward();
+        let url_actuelle = webview.url().map(|u| u.to_string()).unwrap_or_default();
+        let est_favori = donnees.est_favori(&url_actuelle);
         let en_chargement = matches!(
             webview.load_status(),
             LoadStatus::Started | LoadStatus::HeadParsed
@@ -173,6 +206,8 @@ impl Gui {
             focus_adresse_demande,
             selection_en_attente,
             page_a_le_focus,
+            historique_ouvert,
+            recherche_historique,
         } = self;
 
         context.run(window, |ctx| {
@@ -265,8 +300,13 @@ impl Gui {
                             ui.add_space(4.0);
 
                             let id_adresse = egui::Id::new("barre_adresse");
+                            // Place pour les boutons ★ et historique à droite de la barre.
+                            let largeur_champ = (ui.available_width() - 2.0 * 40.0).max(100.0);
                             let champ = ui.add_sized(
-                                ui.available_size(),
+                                Vec2 {
+                                    x: largeur_champ,
+                                    y: ui.available_height(),
+                                },
                                 egui::TextEdit::singleline(adresse)
                                     .id(id_adresse)
                                     .hint_text("Rechercher ou saisir une adresse")
@@ -313,10 +353,164 @@ impl Gui {
                                     *page_a_le_focus = true;
                                 }
                             }
+
+                            // ★ : ajouter / retirer des favoris
+                            let etoile = egui::RichText::new("★").size(18.0).color(if est_favori {
+                                egui::Color32::from_rgb(0xff, 0xc8, 0x3d)
+                            } else {
+                                OSMIUM_TEXTE_DOUX
+                            });
+                            let aide = if est_favori {
+                                "Retirer des favoris (Ctrl+D)"
+                            } else {
+                                "Ajouter aux favoris (Ctrl+D)"
+                            };
+                            if ui.add(bouton_riche(etoile)).on_hover_text(aide).clicked() {
+                                commandes.push(Commande::BasculerFavori);
+                            }
+                            if ui
+                                .add(bouton("🕘"))
+                                .on_hover_text("Historique (Ctrl+H)")
+                                .clicked()
+                            {
+                                commandes.push(Commande::BasculerHistorique);
+                            }
                         },
                     );
                 });
-            *hauteur_barre = barre.response.rect.max.y;
+
+            // Barre des favoris (affichée seulement s'il y en a)
+            let mut bas_des_barres = barre.response.rect.max.y;
+            if !donnees.favoris.is_empty() {
+                let cadre_favoris =
+                    egui::Frame::default()
+                        .fill(OSMIUM_FOND)
+                        .inner_margin(egui::Margin {
+                            left: 8,
+                            right: 8,
+                            top: 0,
+                            bottom: 4,
+                        });
+                let barre_favoris =
+                    Panel::top("favoris")
+                        .frame(cadre_favoris)
+                        .show_inside(ctx, |ui| {
+                            egui::ScrollArea::horizontal()
+                                .scroll_bar_visibility(
+                                    egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
+                                )
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        for favori in &donnees.favoris {
+                                            let texte = raccourcir(&favori.titre, 20);
+                                            let reponse = ui
+                                                .add(egui::Button::new(texte).frame(false))
+                                                .on_hover_text(favori.url.as_str());
+                                            if reponse.clicked() {
+                                                commandes.push(Commande::Aller(favori.url.clone()));
+                                            }
+                                            if reponse.middle_clicked() {
+                                                commandes.push(Commande::OuvrirDansNouvelOnglet(
+                                                    favori.url.clone(),
+                                                ));
+                                            }
+                                            reponse.context_menu(|ui| {
+                                                if ui
+                                                    .button("Ouvrir dans un nouvel onglet")
+                                                    .clicked()
+                                                {
+                                                    commandes.push(
+                                                        Commande::OuvrirDansNouvelOnglet(
+                                                            favori.url.clone(),
+                                                        ),
+                                                    );
+                                                    ui.close();
+                                                }
+                                                if ui.button("Supprimer le favori").clicked() {
+                                                    commandes.push(Commande::SupprimerFavori(
+                                                        favori.url.clone(),
+                                                    ));
+                                                    ui.close();
+                                                }
+                                            });
+                                        }
+                                    });
+                                });
+                        });
+                bas_des_barres = barre_favoris.response.rect.max.y;
+            }
+            *hauteur_barre = bas_des_barres;
+
+            // Fenêtre de l'historique
+            if *historique_ouvert {
+                let mut ouvert = true;
+                egui::Window::new("Historique")
+                    .open(&mut ouvert)
+                    .collapsible(false)
+                    .resizable(true)
+                    .default_size(Vec2 { x: 460.0, y: 560.0 })
+                    .anchor(
+                        egui::Align2::RIGHT_TOP,
+                        Vec2 {
+                            x: -12.0,
+                            y: bas_des_barres + 8.0,
+                        },
+                    )
+                    .show(&ctx.ctx().clone(), |ui| {
+                        ui.horizontal(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(recherche_historique)
+                                    .hint_text("Rechercher dans l'historique")
+                                    .desired_width(300.0),
+                            );
+                            if ui.button("Tout effacer").clicked() {
+                                commandes.push(Commande::EffacerHistorique);
+                            }
+                        });
+                        ui.separator();
+                        let filtre = recherche_historique.to_lowercase();
+                        egui::ScrollArea::vertical().show(ui, |ui| {
+                            let mut affichees = 0;
+                            for visite in donnees.historique.iter().rev() {
+                                if !filtre.is_empty()
+                                    && !visite.titre.to_lowercase().contains(&filtre)
+                                    && !visite.url.to_lowercase().contains(&filtre)
+                                {
+                                    continue;
+                                }
+                                let titre = if visite.titre.trim().is_empty() {
+                                    visite.url.as_str()
+                                } else {
+                                    visite.titre.as_str()
+                                };
+                                let reponse = ui
+                                    .add(
+                                        egui::Button::new(raccourcir(titre, 60))
+                                            .frame(false)
+                                            .wrap_mode(egui::TextWrapMode::Truncate),
+                                    )
+                                    .on_hover_text(visite.url.as_str());
+                                if reponse.clicked() {
+                                    commandes.push(Commande::Aller(visite.url.clone()));
+                                }
+                                if reponse.middle_clicked() {
+                                    commandes
+                                        .push(Commande::OuvrirDansNouvelOnglet(visite.url.clone()));
+                                }
+                                affichees += 1;
+                                if affichees >= 300 {
+                                    break;
+                                }
+                            }
+                            if affichees == 0 {
+                                ui.label("Aucune page.");
+                            }
+                        });
+                    });
+                if !ouvert {
+                    *historique_ouvert = false;
+                }
+            }
 
             // Le reste de la fenêtre est pour la page web.
             let zone_page = ctx.available_rect_before_wrap();
@@ -352,6 +546,11 @@ impl Gui {
             }
         });
 
+        // Si un champ de l'interface a le clavier (barre d'adresse, recherche de
+        // l'historique…), les touches ne doivent pas aller à la page.
+        if self.context.egui_ctx.wants_keyboard_input() {
+            self.page_a_le_focus = false;
+        }
         if self.context.egui_ctx.has_requested_repaint() {
             window.request_redraw();
         }
@@ -368,6 +567,24 @@ impl Gui {
             .prepare_for_rendering();
         self.context.paint(window);
         self.rendering_context.parent_context().present();
+    }
+}
+
+/// Bouton sans cadre avec un texte mis en forme (couleur, taille).
+fn bouton_riche(texte: egui::RichText) -> egui::Button<'static> {
+    egui::Button::new(texte)
+        .frame(false)
+        .min_size(Vec2 { x: 32.0, y: 32.0 })
+}
+
+/// Coupe un texte trop long et ajoute « … ».
+fn raccourcir(texte: &str, max: usize) -> String {
+    let texte = texte.trim();
+    if texte.chars().count() > max {
+        let court: String = texte.chars().take(max - 1).collect();
+        format!("{court}…")
+    } else {
+        texte.to_string()
     }
 }
 
