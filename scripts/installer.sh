@@ -20,7 +20,9 @@ if [ -z "$BINAIRE" ]; then
     done
 fi
 if [ -z "$BINAIRE" ]; then
-    BINAIRE=$(find "$HOME" -maxdepth 4 -type f -name osmium-browser 2>/dev/null | head -n 1 || true)
+    # On ignore ~/.local/bin : c'est là que le navigateur est installé, pas une nouvelle version.
+    BINAIRE=$(find "$HOME" -maxdepth 4 -type f -name osmium-browser \
+        -not -path "$HOME/.local/*" 2>/dev/null | head -n 1 || true)
 fi
 if [ -z "$BINAIRE" ] || [ ! -f "$BINAIRE" ]; then
     echo "Binaire osmium-browser introuvable."
