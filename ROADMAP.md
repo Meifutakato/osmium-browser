@@ -59,10 +59,12 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - [x] Liens qui ouvrent un nouvel onglet (`target="_blank"`, `window.open`)
 
 ### Phase 3 — Installation des PWA
-- [ ] Détection de `<link rel="manifest">` et bouton « Installer »
-- [ ] Lecture du manifest (nom, icônes, start_url, couleurs)
-- [ ] Création du raccourci `.desktop` + icône dans `~/.local/share/applications/`
-- [ ] Mode appli : fenêtre sans interface, profil séparé par PWA
+- [x] Détection de `<link rel="manifest">` et bouton « Installer l'appli »
+- [x] Lecture du manifest (nom, icônes, start_url)
+- [x] Création du raccourci `.desktop` + icône dans `~/.local/share/applications/`
+- [x] Mode appli (`--app`) : fenêtre sans interface, profil séparé par PWA, nom de fenêtre propre
+- [ ] Gérer les applications installées (liste, désinstaller)
+- [ ] Couleur de thème du manifest (`theme_color`)
 
 ### Phase 4 — Intégration à OsmiumOS
 - [ ] Paquet Arch (PKGBUILD)

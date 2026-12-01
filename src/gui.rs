@@ -46,6 +46,8 @@ pub enum Commande {
     /// Afficher / cacher l'historique (Ctrl+H).
     BasculerHistorique,
     EffacerHistorique,
+    /// Installer la page comme application web (PWA).
+    InstallerPwa,
 }
 
 /// Longueur maximale du titre affiché dans un onglet.
@@ -83,6 +85,12 @@ pub struct Gui {
     selection_en_attente: bool,
     /// Le clavier va à la page web (true) ou à la barre d'outils (false).
     pub page_a_le_focus: bool,
+    /// Fenêtre d'application web : pas d'onglets ni de barre d'adresse.
+    mode_app: bool,
+    /// La page de l'onglet actif est une application web installable.
+    pub peut_installer: bool,
+    /// Message affiché quelques secondes en haut de la page.
+    message: Option<(String, std::time::Instant)>,
     /// Fenêtre de l'historique ouverte.
     historique_ouvert: bool,
     /// Texte tapé dans la recherche de l'historique.
@@ -101,6 +109,7 @@ impl Gui {
         event_loop: &ActiveEventLoop,
         rendering_context: Rc<OffscreenRenderingContext>,
         adresse_initiale: &str,
+        mode_app: bool,
     ) -> Self {
         rendering_context
             .make_current()
@@ -130,7 +139,15 @@ impl Gui {
             page_a_le_focus: true,
             historique_ouvert: false,
             recherche_historique: String::new(),
+            mode_app,
+            peut_installer: false,
+            message: None,
         }
+    }
+
+    /// Affiche un message pendant quelques secondes.
+    pub fn afficher_message(&mut self, message: String) {
+        self.message = Some((message, std::time::Instant::now()));
     }
 
     /// Transmet un événement de la fenêtre à egui.
@@ -208,308 +225,377 @@ impl Gui {
             page_a_le_focus,
             historique_ouvert,
             recherche_historique,
+            mode_app,
+            peut_installer,
+            message,
         } = self;
 
         context.run(window, |ctx| {
-            // Barre d'onglets
-            let cadre_onglets = egui::Frame::default()
-                .fill(OSMIUM_FOND_ONGLETS)
-                .inner_margin(egui::Margin {
-                    left: 8,
-                    right: 8,
-                    top: 6,
-                    bottom: 0,
-                });
-            Panel::top("onglets")
-                .frame(cadre_onglets)
-                .show_inside(ctx, |ui| {
-                    egui::ScrollArea::horizontal()
-                        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                for (index, titre) in titres.iter().enumerate() {
-                                    let onglet = ui
-                                        .add(
-                                            egui::Button::new(titre.as_str())
-                                                .selected(index == actif)
-                                                .min_size(Vec2 { x: 160.0, y: 32.0 }),
-                                        )
-                                        .on_hover_text(titre);
-                                    if onglet.clicked() {
-                                        commandes.push(Commande::Activer(index));
-                                    }
-                                    // Clic molette sur un onglet : le fermer
-                                    if onglet.middle_clicked() {
-                                        commandes.push(Commande::Fermer(index));
+            if *mode_app {
+                *hauteur_barre = 0.0;
+            } else {
+                // Barre d'onglets
+                let cadre_onglets = egui::Frame::default()
+                    .fill(OSMIUM_FOND_ONGLETS)
+                    .inner_margin(egui::Margin {
+                        left: 8,
+                        right: 8,
+                        top: 6,
+                        bottom: 0,
+                    });
+                Panel::top("onglets")
+                    .frame(cadre_onglets)
+                    .show_inside(ctx, |ui| {
+                        egui::ScrollArea::horizontal()
+                            .scroll_bar_visibility(
+                                egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
+                            )
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    for (index, titre) in titres.iter().enumerate() {
+                                        let onglet = ui
+                                            .add(
+                                                egui::Button::new(titre.as_str())
+                                                    .selected(index == actif)
+                                                    .min_size(Vec2 { x: 160.0, y: 32.0 }),
+                                            )
+                                            .on_hover_text(titre);
+                                        if onglet.clicked() {
+                                            commandes.push(Commande::Activer(index));
+                                        }
+                                        // Clic molette sur un onglet : le fermer
+                                        if onglet.middle_clicked() {
+                                            commandes.push(Commande::Fermer(index));
+                                        }
+                                        if ui
+                                            .add(bouton("×"))
+                                            .on_hover_text("Fermer l'onglet (Ctrl+W)")
+                                            .clicked()
+                                        {
+                                            commandes.push(Commande::Fermer(index));
+                                        }
+                                        ui.separator();
                                     }
                                     if ui
-                                        .add(bouton("×"))
-                                        .on_hover_text("Fermer l'onglet (Ctrl+W)")
+                                        .add(bouton("+"))
+                                        .on_hover_text("Nouvel onglet (Ctrl+T)")
                                         .clicked()
                                     {
-                                        commandes.push(Commande::Fermer(index));
+                                        commandes.push(Commande::NouvelOnglet);
                                     }
-                                    ui.separator();
-                                }
+                                });
+                            });
+                    });
+
+                let frame = egui::Frame::default()
+                    .fill(ctx.style().visuals.window_fill)
+                    .inner_margin(egui::Margin::symmetric(8, 6));
+                let barre = Panel::top("barre_outils")
+                    .frame(frame)
+                    .show_inside(ctx, |ui| {
+                        ui.allocate_ui_with_layout(
+                            ui.available_size(),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| {
                                 if ui
-                                    .add(bouton("+"))
-                                    .on_hover_text("Nouvel onglet (Ctrl+T)")
+                                    .add_enabled(peut_reculer, bouton("⏴"))
+                                    .on_hover_text("Précédent (Alt+←)")
                                     .clicked()
                                 {
-                                    commandes.push(Commande::NouvelOnglet);
-                                }
-                            });
-                        });
-                });
-
-            let frame = egui::Frame::default()
-                .fill(ctx.style().visuals.window_fill)
-                .inner_margin(egui::Margin::symmetric(8, 6));
-            let barre = Panel::top("barre_outils")
-                .frame(frame)
-                .show_inside(ctx, |ui| {
-                    ui.allocate_ui_with_layout(
-                        ui.available_size(),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            if ui
-                                .add_enabled(peut_reculer, bouton("⏴"))
-                                .on_hover_text("Précédent (Alt+←)")
-                                .clicked()
-                            {
-                                *adresse_modifiee = false;
-                                commandes.push(Commande::Precedent);
-                            }
-                            if ui
-                                .add_enabled(peut_avancer, bouton("⏵"))
-                                .on_hover_text("Suivant (Alt+→)")
-                                .clicked()
-                            {
-                                *adresse_modifiee = false;
-                                commandes.push(Commande::Suivant);
-                            }
-                            let texte_recharger = if en_chargement { "⏳" } else { "↻" };
-                            if ui
-                                .add(bouton(texte_recharger))
-                                .on_hover_text("Recharger (F5)")
-                                .clicked()
-                            {
-                                *adresse_modifiee = false;
-                                commandes.push(Commande::Recharger);
-                            }
-                            ui.add_space(4.0);
-
-                            let id_adresse = egui::Id::new("barre_adresse");
-                            // Place pour les boutons ★ et historique à droite de la barre.
-                            let largeur_champ = (ui.available_width() - 2.0 * 40.0).max(100.0);
-                            let champ = ui.add_sized(
-                                Vec2 {
-                                    x: largeur_champ,
-                                    y: ui.available_height(),
-                                },
-                                egui::TextEdit::singleline(adresse)
-                                    .id(id_adresse)
-                                    .hint_text("Rechercher ou saisir une adresse")
-                                    .margin(egui::Margin::symmetric(12, 7)),
-                            );
-
-                            if champ.changed() {
-                                *adresse_modifiee = true;
-                            }
-                            if *focus_adresse_demande {
-                                *focus_adresse_demande = false;
-                                champ.request_focus();
-                            }
-                            // Tout sélectionner quand on clique dans la barre (comme Firefox).
-                            // Le clic place lui-même le curseur pendant qu'on appuie : on attend
-                            // donc que le bouton soit relâché, sinon la sélection est écrasée.
-                            if champ.gained_focus() {
-                                *page_a_le_focus = false;
-                                *selection_en_attente = true;
-                            }
-                            let bouton_appuye = ui.input(|i| i.pointer.any_down());
-                            if *selection_en_attente && champ.has_focus() && !bouton_appuye {
-                                *selection_en_attente = false;
-                                if let Some(mut etat) = TextEditState::load(ui.ctx(), id_adresse) {
-                                    etat.cursor.set_char_range(Some(CCursorRange::two(
-                                        CCursor::new(0),
-                                        CCursor::new(adresse.chars().count()),
-                                    )));
-                                    etat.store(ui.ctx(), id_adresse);
-                                }
-                                ui.ctx().request_repaint();
-                            }
-                            if !champ.has_focus() {
-                                *selection_en_attente = false;
-                            }
-                            if champ.lost_focus() {
-                                if ui.input(|i| i.key_pressed(Key::Enter)) {
                                     *adresse_modifiee = false;
-                                    commandes.push(Commande::Aller(adresse.clone()));
-                                    *page_a_le_focus = true;
-                                } else if ui.input(|i| i.key_pressed(Key::Escape)) {
-                                    // Échap : annule la saisie.
-                                    *adresse_modifiee = false;
-                                    *page_a_le_focus = true;
+                                    commandes.push(Commande::Precedent);
                                 }
-                            }
+                                if ui
+                                    .add_enabled(peut_avancer, bouton("⏵"))
+                                    .on_hover_text("Suivant (Alt+→)")
+                                    .clicked()
+                                {
+                                    *adresse_modifiee = false;
+                                    commandes.push(Commande::Suivant);
+                                }
+                                let texte_recharger = if en_chargement { "⏳" } else { "↻" };
+                                if ui
+                                    .add(bouton(texte_recharger))
+                                    .on_hover_text("Recharger (F5)")
+                                    .clicked()
+                                {
+                                    *adresse_modifiee = false;
+                                    commandes.push(Commande::Recharger);
+                                }
+                                ui.add_space(4.0);
 
-                            // ★ : ajouter / retirer des favoris
-                            let etoile = egui::RichText::new("★").size(18.0).color(if est_favori {
-                                egui::Color32::from_rgb(0xff, 0xc8, 0x3d)
-                            } else {
-                                OSMIUM_TEXTE_DOUX
+                                let id_adresse = egui::Id::new("barre_adresse");
+                                // Place pour les boutons ★ et historique à droite de la barre.
+                                let place_installer = if *peut_installer { 150.0 } else { 0.0 };
+                                let largeur_champ =
+                                    (ui.available_width() - 2.0 * 40.0 - place_installer)
+                                        .max(100.0);
+                                let champ = ui.add_sized(
+                                    Vec2 {
+                                        x: largeur_champ,
+                                        y: ui.available_height(),
+                                    },
+                                    egui::TextEdit::singleline(adresse)
+                                        .id(id_adresse)
+                                        .hint_text("Rechercher ou saisir une adresse")
+                                        .margin(egui::Margin::symmetric(12, 7)),
+                                );
+
+                                if champ.changed() {
+                                    *adresse_modifiee = true;
+                                }
+                                if *focus_adresse_demande {
+                                    *focus_adresse_demande = false;
+                                    champ.request_focus();
+                                }
+                                // Tout sélectionner quand on clique dans la barre (comme Firefox).
+                                // Le clic place lui-même le curseur pendant qu'on appuie : on attend
+                                // donc que le bouton soit relâché, sinon la sélection est écrasée.
+                                if champ.gained_focus() {
+                                    *page_a_le_focus = false;
+                                    *selection_en_attente = true;
+                                }
+                                let bouton_appuye = ui.input(|i| i.pointer.any_down());
+                                if *selection_en_attente && champ.has_focus() && !bouton_appuye {
+                                    *selection_en_attente = false;
+                                    if let Some(mut etat) =
+                                        TextEditState::load(ui.ctx(), id_adresse)
+                                    {
+                                        etat.cursor.set_char_range(Some(CCursorRange::two(
+                                            CCursor::new(0),
+                                            CCursor::new(adresse.chars().count()),
+                                        )));
+                                        etat.store(ui.ctx(), id_adresse);
+                                    }
+                                    ui.ctx().request_repaint();
+                                }
+                                if !champ.has_focus() {
+                                    *selection_en_attente = false;
+                                }
+                                if champ.lost_focus() {
+                                    if ui.input(|i| i.key_pressed(Key::Enter)) {
+                                        *adresse_modifiee = false;
+                                        commandes.push(Commande::Aller(adresse.clone()));
+                                        *page_a_le_focus = true;
+                                    } else if ui.input(|i| i.key_pressed(Key::Escape)) {
+                                        // Échap : annule la saisie.
+                                        *adresse_modifiee = false;
+                                        *page_a_le_focus = true;
+                                    }
+                                }
+
+                                // Bouton « Installer » quand la page est une application web
+                                if *peut_installer {
+                                    let installer = egui::Button::new(
+                                        egui::RichText::new("⤓ Installer l'appli")
+                                            .color(egui::Color32::WHITE),
+                                    )
+                                    .fill(OSMIUM_BLEU)
+                                    .min_size(Vec2 { x: 140.0, y: 30.0 });
+                                    if ui
+                                        .add(installer)
+                                        .on_hover_text(
+                                            "Installer ce site comme une application : \
+                                         il aura sa propre fenêtre et son icône dans le menu",
+                                        )
+                                        .clicked()
+                                    {
+                                        commandes.push(Commande::InstallerPwa);
+                                    }
+                                }
+
+                                // ★ : ajouter / retirer des favoris
+                                let etoile =
+                                    egui::RichText::new("★").size(18.0).color(if est_favori {
+                                        egui::Color32::from_rgb(0xff, 0xc8, 0x3d)
+                                    } else {
+                                        OSMIUM_TEXTE_DOUX
+                                    });
+                                let aide = if est_favori {
+                                    "Retirer des favoris (Ctrl+D)"
+                                } else {
+                                    "Ajouter aux favoris (Ctrl+D)"
+                                };
+                                if ui.add(bouton_riche(etoile)).on_hover_text(aide).clicked() {
+                                    commandes.push(Commande::BasculerFavori);
+                                }
+                                if ui
+                                    .add(bouton("🕘"))
+                                    .on_hover_text("Historique (Ctrl+H)")
+                                    .clicked()
+                                {
+                                    commandes.push(Commande::BasculerHistorique);
+                                }
+                            },
+                        );
+                    });
+
+                // Barre des favoris (affichée seulement s'il y en a)
+                let mut bas_des_barres = barre.response.rect.max.y;
+                if !donnees.favoris.is_empty() {
+                    let cadre_favoris =
+                        egui::Frame::default()
+                            .fill(OSMIUM_FOND)
+                            .inner_margin(egui::Margin {
+                                left: 8,
+                                right: 8,
+                                top: 0,
+                                bottom: 4,
                             });
-                            let aide = if est_favori {
-                                "Retirer des favoris (Ctrl+D)"
-                            } else {
-                                "Ajouter aux favoris (Ctrl+D)"
-                            };
-                            if ui.add(bouton_riche(etoile)).on_hover_text(aide).clicked() {
-                                commandes.push(Commande::BasculerFavori);
-                            }
-                            if ui
-                                .add(bouton("🕘"))
-                                .on_hover_text("Historique (Ctrl+H)")
-                                .clicked()
-                            {
-                                commandes.push(Commande::BasculerHistorique);
-                            }
-                        },
-                    );
-                });
-
-            // Barre des favoris (affichée seulement s'il y en a)
-            let mut bas_des_barres = barre.response.rect.max.y;
-            if !donnees.favoris.is_empty() {
-                let cadre_favoris =
-                    egui::Frame::default()
-                        .fill(OSMIUM_FOND)
-                        .inner_margin(egui::Margin {
-                            left: 8,
-                            right: 8,
-                            top: 0,
-                            bottom: 4,
-                        });
-                let barre_favoris =
-                    Panel::top("favoris")
-                        .frame(cadre_favoris)
-                        .show_inside(ctx, |ui| {
-                            egui::ScrollArea::horizontal()
-                                .scroll_bar_visibility(
-                                    egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
-                                )
-                                .show(ui, |ui| {
-                                    ui.horizontal(|ui| {
-                                        for favori in &donnees.favoris {
-                                            let texte = raccourcir(&favori.titre, 20);
-                                            let reponse = ui
-                                                .add(egui::Button::new(texte).frame(false))
-                                                .on_hover_text(favori.url.as_str());
-                                            if reponse.clicked() {
-                                                commandes.push(Commande::Aller(favori.url.clone()));
-                                            }
-                                            if reponse.middle_clicked() {
-                                                commandes.push(Commande::OuvrirDansNouvelOnglet(
-                                                    favori.url.clone(),
-                                                ));
-                                            }
-                                            reponse.context_menu(|ui| {
-                                                if ui
-                                                    .button("Ouvrir dans un nouvel onglet")
-                                                    .clicked()
-                                                {
+                    let barre_favoris =
+                        Panel::top("favoris")
+                            .frame(cadre_favoris)
+                            .show_inside(ctx, |ui| {
+                                egui::ScrollArea::horizontal()
+                                    .scroll_bar_visibility(
+                                        egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
+                                    )
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            for favori in &donnees.favoris {
+                                                let texte = raccourcir(&favori.titre, 20);
+                                                let reponse = ui
+                                                    .add(egui::Button::new(texte).frame(false))
+                                                    .on_hover_text(favori.url.as_str());
+                                                if reponse.clicked() {
+                                                    commandes
+                                                        .push(Commande::Aller(favori.url.clone()));
+                                                }
+                                                if reponse.middle_clicked() {
                                                     commandes.push(
                                                         Commande::OuvrirDansNouvelOnglet(
                                                             favori.url.clone(),
                                                         ),
                                                     );
-                                                    ui.close();
                                                 }
-                                                if ui.button("Supprimer le favori").clicked() {
-                                                    commandes.push(Commande::SupprimerFavori(
-                                                        favori.url.clone(),
-                                                    ));
-                                                    ui.close();
-                                                }
-                                            });
-                                        }
+                                                reponse.context_menu(|ui| {
+                                                    if ui
+                                                        .button("Ouvrir dans un nouvel onglet")
+                                                        .clicked()
+                                                    {
+                                                        commandes.push(
+                                                            Commande::OuvrirDansNouvelOnglet(
+                                                                favori.url.clone(),
+                                                            ),
+                                                        );
+                                                        ui.close();
+                                                    }
+                                                    if ui.button("Supprimer le favori").clicked() {
+                                                        commandes.push(Commande::SupprimerFavori(
+                                                            favori.url.clone(),
+                                                        ));
+                                                        ui.close();
+                                                    }
+                                                });
+                                            }
+                                        });
                                     });
-                                });
-                        });
-                bas_des_barres = barre_favoris.response.rect.max.y;
-            }
-            *hauteur_barre = bas_des_barres;
+                            });
+                    bas_des_barres = barre_favoris.response.rect.max.y;
+                }
+                *hauteur_barre = bas_des_barres;
 
-            // Fenêtre de l'historique
-            if *historique_ouvert {
-                let mut ouvert = true;
-                egui::Window::new("Historique")
-                    .open(&mut ouvert)
-                    .collapsible(false)
-                    .resizable(true)
-                    .default_size(Vec2 { x: 460.0, y: 560.0 })
+                // Fenêtre de l'historique
+                if *historique_ouvert {
+                    let mut ouvert = true;
+                    egui::Window::new("Historique")
+                        .open(&mut ouvert)
+                        .collapsible(false)
+                        .resizable(true)
+                        .default_size(Vec2 { x: 460.0, y: 560.0 })
+                        .anchor(
+                            egui::Align2::RIGHT_TOP,
+                            Vec2 {
+                                x: -12.0,
+                                y: bas_des_barres + 8.0,
+                            },
+                        )
+                        .show(&ctx.ctx().clone(), |ui| {
+                            ui.horizontal(|ui| {
+                                ui.add(
+                                    egui::TextEdit::singleline(recherche_historique)
+                                        .hint_text("Rechercher dans l'historique")
+                                        .desired_width(300.0),
+                                );
+                                if ui.button("Tout effacer").clicked() {
+                                    commandes.push(Commande::EffacerHistorique);
+                                }
+                            });
+                            ui.separator();
+                            let filtre = recherche_historique.to_lowercase();
+                            egui::ScrollArea::vertical().show(ui, |ui| {
+                                let mut affichees = 0;
+                                for visite in donnees.historique.iter().rev() {
+                                    if !filtre.is_empty()
+                                        && !visite.titre.to_lowercase().contains(&filtre)
+                                        && !visite.url.to_lowercase().contains(&filtre)
+                                    {
+                                        continue;
+                                    }
+                                    let titre = if visite.titre.trim().is_empty() {
+                                        visite.url.as_str()
+                                    } else {
+                                        visite.titre.as_str()
+                                    };
+                                    let reponse = ui
+                                        .add(
+                                            egui::Button::new(raccourcir(titre, 60))
+                                                .frame(false)
+                                                .wrap_mode(egui::TextWrapMode::Truncate),
+                                        )
+                                        .on_hover_text(visite.url.as_str());
+                                    if reponse.clicked() {
+                                        commandes.push(Commande::Aller(visite.url.clone()));
+                                    }
+                                    if reponse.middle_clicked() {
+                                        commandes.push(Commande::OuvrirDansNouvelOnglet(
+                                            visite.url.clone(),
+                                        ));
+                                    }
+                                    affichees += 1;
+                                    if affichees >= 300 {
+                                        break;
+                                    }
+                                }
+                                if affichees == 0 {
+                                    ui.label("Aucune page.");
+                                }
+                            });
+                        });
+                    if !ouvert {
+                        *historique_ouvert = false;
+                    }
+                }
+            }
+
+            // Message temporaire (installation d'une application…)
+            if message
+                .as_ref()
+                .is_some_and(|(_, debut)| debut.elapsed().as_secs() >= 6)
+            {
+                *message = None;
+            }
+            if let Some((texte, _)) = message.as_ref() {
+                egui::Area::new(egui::Id::new("message"))
                     .anchor(
-                        egui::Align2::RIGHT_TOP,
+                        egui::Align2::CENTER_TOP,
                         Vec2 {
-                            x: -12.0,
-                            y: bas_des_barres + 8.0,
+                            x: 0.0,
+                            y: *hauteur_barre + 12.0,
                         },
                     )
                     .show(&ctx.ctx().clone(), |ui| {
-                        ui.horizontal(|ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(recherche_historique)
-                                    .hint_text("Rechercher dans l'historique")
-                                    .desired_width(300.0),
-                            );
-                            if ui.button("Tout effacer").clicked() {
-                                commandes.push(Commande::EffacerHistorique);
-                            }
-                        });
-                        ui.separator();
-                        let filtre = recherche_historique.to_lowercase();
-                        egui::ScrollArea::vertical().show(ui, |ui| {
-                            let mut affichees = 0;
-                            for visite in donnees.historique.iter().rev() {
-                                if !filtre.is_empty()
-                                    && !visite.titre.to_lowercase().contains(&filtre)
-                                    && !visite.url.to_lowercase().contains(&filtre)
-                                {
-                                    continue;
-                                }
-                                let titre = if visite.titre.trim().is_empty() {
-                                    visite.url.as_str()
-                                } else {
-                                    visite.titre.as_str()
-                                };
-                                let reponse = ui
-                                    .add(
-                                        egui::Button::new(raccourcir(titre, 60))
-                                            .frame(false)
-                                            .wrap_mode(egui::TextWrapMode::Truncate),
-                                    )
-                                    .on_hover_text(visite.url.as_str());
-                                if reponse.clicked() {
-                                    commandes.push(Commande::Aller(visite.url.clone()));
-                                }
-                                if reponse.middle_clicked() {
-                                    commandes
-                                        .push(Commande::OuvrirDansNouvelOnglet(visite.url.clone()));
-                                }
-                                affichees += 1;
-                                if affichees >= 300 {
-                                    break;
-                                }
-                            }
-                            if affichees == 0 {
-                                ui.label("Aucune page.");
-                            }
-                        });
+                        egui::Frame::default()
+                            .fill(OSMIUM_ACTIF)
+                            .stroke(egui::Stroke::new(1.0, OSMIUM_VIOLET))
+                            .corner_radius(12u8)
+                            .inner_margin(egui::Margin::symmetric(16, 10))
+                            .show(ui, |ui| {
+                                ui.label(texte.as_str());
+                            });
                     });
-                if !ouvert {
-                    *historique_ouvert = false;
-                }
+                ctx.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(500));
             }
 
             // Le reste de la fenêtre est pour la page web.

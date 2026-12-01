@@ -13,17 +13,20 @@
 mod donnees;
 mod gui;
 mod keyutils;
+mod pwa;
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::error::Error;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use euclid::Scale;
 use servo::{
-    DevicePoint, EventLoopWaker, InputEvent, Key, KeyState, Modifiers, MouseButton,
-    MouseButtonAction, MouseButtonEvent, MouseMoveEvent, NamedKey, OffscreenRenderingContext,
-    RenderingContext, Servo, ServoBuilder, WebView, WebViewBuilder, WheelDelta, WheelEvent,
-    WheelMode, WindowRenderingContext,
+    DevicePoint, EventLoopWaker, InputEvent, JSValue, Key, KeyState, Modifiers, MouseButton,
+    MouseButtonAction, MouseButtonEvent, MouseMoveEvent, NamedKey, OffscreenRenderingContext, Opts,
+    RenderingContext, Servo, ServoBuilder, WebView, WebViewBuilder, WebViewId, WheelDelta,
+    WheelEvent, WheelMode, WindowRenderingContext,
 };
 use tracing::warn;
 use url::Url;
@@ -55,10 +58,27 @@ fn main() -> Result<(), Box<dyn Error>> {
         .install_default()
         .expect("Impossible d'installer le fournisseur de cryptographie");
 
-    let premiere_page = std::env::args()
-        .nth(1)
+    // Arguments : `osmium-browser [adresse]`
+    //          ou `osmium-browser --app <adresse> --app-id <id>` (application web installée)
+    let mut arguments = std::env::args().skip(1);
+    let mut adresse: Option<String> = None;
+    let mut app_id: Option<String> = None;
+    let mut mode_app = false;
+    while let Some(argument) = arguments.next() {
+        match argument.as_str() {
+            "--app" => {
+                mode_app = true;
+                adresse = arguments.next();
+            }
+            "--app-id" => app_id = arguments.next(),
+            _ if adresse.is_none() => adresse = Some(argument),
+            _ => {}
+        }
+    }
+    let premiere_page = adresse
         .map(|texte| adresse_depuis_saisie(&texte))
         .unwrap_or_else(|| Url::parse(PAGE_ACCUEIL).expect("Page d'accueil invalide"));
+    let app = mode_app.then(|| app_id.unwrap_or_else(|| "sans-nom".to_string()));
 
     let event_loop = EventLoop::with_user_event()
         .build()
@@ -66,6 +86,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut app = App::Initial {
         waker: Waker::new(&event_loop),
         premiere_page,
+        app,
     };
     Ok(event_loop.run_app(&mut app)?)
 }
@@ -106,6 +127,13 @@ struct AppState {
     quitter: Cell<bool>,
     /// Favoris et historique.
     donnees: RefCell<Donnees>,
+    /// Fenêtre d'application web installée (pas d'onglets, pas d'historique).
+    mode_app: bool,
+    /// Manifeste d'application web trouvé dans chaque onglet.
+    manifestes: Rc<RefCell<HashMap<WebViewId, Url>>>,
+    /// Messages envoyés par les tâches de fond (installation…), à afficher.
+    messages: Arc<Mutex<Vec<String>>>,
+    waker: Waker,
     /// Dernière position connue de la souris dans la fenêtre (pixels physiques).
     position_souris: Cell<DevicePoint>,
     /// Touches de modification enfoncées (Ctrl, Alt, Maj, Super).
@@ -249,6 +277,10 @@ impl AppState {
                 self.window.request_redraw();
                 return;
             }
+            Commande::InstallerPwa => {
+                self.installer_pwa();
+                return;
+            }
             Commande::OuvrirDansNouvelOnglet(texte) => {
                 self.nouvel_onglet(adresse_depuis_saisie(&texte));
                 return;
@@ -293,7 +325,43 @@ impl AppState {
         webview.set_focused(true);
     }
 
+    /// Installe l'application web de l'onglet actif (dans un thread : réseau + disque).
+    fn installer_pwa(&self) {
+        let Some(webview) = self.webview_active() else {
+            return;
+        };
+        let (Some(page), Some(manifeste)) = (
+            webview.url(),
+            self.manifestes.borrow().get(&webview.id()).cloned(),
+        ) else {
+            return;
+        };
+        self.gui
+            .borrow_mut()
+            .afficher_message("Installation de l'application…".to_string());
+        self.window.request_redraw();
+        let messages = self.messages.clone();
+        let waker = self.waker.clone();
+        std::thread::spawn(move || {
+            let message = match pwa::installer(&manifeste, &page) {
+                Ok(nom) => {
+                    format!("« {nom} » est installée : elle est dans le menu des applications.")
+                }
+                Err(erreur) => format!("Installation impossible : {erreur}"),
+            };
+            if let Ok(mut messages) = messages.lock() {
+                messages.push(message);
+            }
+            waker.wake();
+        });
+    }
+
     fn mettre_a_jour_titre(&self, titre: Option<String>) {
+        if self.mode_app {
+            // Application web : juste le titre de la page, comme une vraie application.
+            self.window.set_title(titre.as_deref().unwrap_or("").trim());
+            return;
+        }
         let titre = match titre {
             Some(t) if !t.trim().is_empty() => format!("{} — {NOM_NAVIGATEUR}", t.trim()),
             _ => NOM_NAVIGATEUR.to_string(),
@@ -361,7 +429,30 @@ impl servo::WebViewDelegate for AppState {
 
     /// Page chargée : on l'ajoute à l'historique.
     fn notify_load_status_changed(&self, webview: WebView, statut: servo::LoadStatus) {
-        if statut == servo::LoadStatus::Complete {
+        if statut == servo::LoadStatus::Started {
+            self.manifestes.borrow_mut().remove(&webview.id());
+        }
+        if statut == servo::LoadStatus::Complete && !self.mode_app {
+            // Cherche un manifeste d'application web dans la page.
+            let manifestes = self.manifestes.clone();
+            let id = webview.id();
+            webview.evaluate_javascript(pwa::SCRIPT_MANIFESTE, move |resultat| {
+                let url = match resultat {
+                    Ok(JSValue::String(href)) => Url::parse(&href).ok(),
+                    _ => None,
+                };
+                let mut manifestes = manifestes.borrow_mut();
+                match url {
+                    Some(url) => {
+                        manifestes.insert(id, url);
+                    }
+                    None => {
+                        manifestes.remove(&id);
+                    }
+                }
+            });
+        }
+        if statut == servo::LoadStatus::Complete && !self.mode_app {
             if let (Some(url), Ok(mut donnees)) = (webview.url(), self.donnees.try_borrow_mut()) {
                 if donnees.ajouter_visite(&url, webview.page_title()) {
                     donnees.sauvegarder();
@@ -395,7 +486,12 @@ impl servo::WebViewDelegate for AppState {
 }
 
 enum App {
-    Initial { waker: Waker, premiere_page: Url },
+    Initial {
+        waker: Waker,
+        premiere_page: Url,
+        /// `Some(id)` : fenêtre d'application web installée.
+        app: Option<String>,
+    },
     Running(Rc<AppState>),
 }
 
@@ -404,6 +500,7 @@ impl ApplicationHandler<WakerEvent> for App {
         let Self::Initial {
             waker,
             premiere_page,
+            app,
         } = self
         else {
             return;
@@ -413,13 +510,25 @@ impl ApplicationHandler<WakerEvent> for App {
             .display_handle()
             .expect("Impossible d'obtenir l'affichage");
         // Fenêtre maximisée : elle s'adapte à la taille de l'écran.
+        let mut attributs = Window::default_attributes()
+            .with_title(NOM_NAVIGATEUR)
+            .with_inner_size(LogicalSize::new(1280.0, 800.0))
+            .with_maximized(app.is_none());
+        // Nom de fenêtre propre à chaque application web : le système l'associe
+        // à son raccourci (StartupWMClass) et l'affiche avec sa propre icône.
+        #[cfg(target_os = "linux")]
+        {
+            use winit::platform::wayland::WindowAttributesExtWayland;
+            use winit::platform::x11::WindowAttributesExtX11;
+            let classe = match app {
+                Some(id) => format!("osmium-pwa-{id}"),
+                None => "osmium-browser".to_string(),
+            };
+            attributs = WindowAttributesExtWayland::with_name(attributs, &classe, &classe);
+            attributs = WindowAttributesExtX11::with_name(attributs, &classe, &classe);
+        }
         let window = event_loop
-            .create_window(
-                Window::default_attributes()
-                    .with_title(NOM_NAVIGATEUR)
-                    .with_inner_size(LogicalSize::new(1280.0, 800.0))
-                    .with_maximized(true),
-            )
+            .create_window(attributs)
             .expect("Impossible de créer la fenêtre");
         let window_handle = window
             .window_handle()
@@ -439,9 +548,22 @@ impl ApplicationHandler<WakerEvent> for App {
             event_loop,
             rendering_context.clone(),
             premiere_page.as_str(),
+            app.is_some(),
         );
 
+        // Profil (cookies, stockage) : un pour le navigateur, un par application web.
+        let profil = match app {
+            Some(id) => pwa::dossier_app(id).map(|d| d.join("profil")),
+            None => pwa::dossier_donnees().map(|d| d.join("profil")),
+        };
+        if let Some(profil) = &profil {
+            let _ = std::fs::create_dir_all(profil);
+        }
         let servo = ServoBuilder::default()
+            .opts(Opts {
+                config_dir: profil,
+                ..Default::default()
+            })
             .event_loop_waker(Box::new(waker.clone()))
             .build();
         servo.setup_logging();
@@ -456,6 +578,10 @@ impl ApplicationHandler<WakerEvent> for App {
             actif: Cell::new(0),
             quitter: Cell::new(false),
             donnees: RefCell::new(Donnees::charger()),
+            mode_app: app.is_some(),
+            manifestes: Default::default(),
+            messages: Default::default(),
+            waker: waker.clone(),
             position_souris: Cell::new(DevicePoint::zero()),
             modificateurs: Cell::new(ModifiersState::empty()),
         });
@@ -468,6 +594,9 @@ impl ApplicationHandler<WakerEvent> for App {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, _event: WakerEvent) {
         if let Self::Running(state) = self {
             state.servo.spin_event_loop();
+            if state.messages.lock().is_ok_and(|m| !m.is_empty()) {
+                state.window.request_redraw();
+            }
         }
     }
 
@@ -501,7 +630,17 @@ impl ApplicationHandler<WakerEvent> for App {
             WindowEvent::RedrawRequested => {
                 let commandes = {
                     let mut gui = state.gui.borrow_mut();
+                    if let Ok(mut messages) = state.messages.lock() {
+                        for message in messages.drain(..) {
+                            gui.afficher_message(message);
+                        }
+                    }
                     let onglets = state.webviews.borrow().clone();
+                    let peut_installer = !state.mode_app
+                        && onglets
+                            .get(state.actif.get())
+                            .is_some_and(|w| state.manifestes.borrow().contains_key(&w.id()));
+                    gui.peut_installer = peut_installer;
                     let donnees = state.donnees.borrow();
                     let commandes =
                         gui.update(&state.window, &onglets, state.actif.get(), &donnees);
