@@ -8,6 +8,7 @@
 //! 1. Servo dessine la page dans une image hors écran (`OffscreenRenderingContext`).
 //! 2. egui dessine la barre d'outils, puis colle l'image de la page en dessous.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -89,6 +90,8 @@ pub struct Gui {
     mode_app: bool,
     /// La page de l'onglet actif est une application web installable.
     pub peut_installer: bool,
+    /// Icônes des sites déjà chargées (par nom de domaine). `None` : pas d'icône sur le disque.
+    favicons: HashMap<String, Option<(egui::TextureHandle, egui::load::SizedTexture)>>,
     /// Message affiché quelques secondes en haut de la page.
     message: Option<(String, std::time::Instant)>,
     /// Fenêtre de l'historique ouverte.
@@ -142,7 +145,13 @@ impl Gui {
             mode_app,
             peut_installer: false,
             message: None,
+            favicons: HashMap::new(),
         }
+    }
+
+    /// L'icône d'un site a changé : on la relira depuis le disque.
+    pub fn oublier_favicon(&mut self, hote: &str) {
+        self.favicons.remove(hote);
     }
 
     /// Affiche un message pendant quelques secondes.
@@ -198,11 +207,29 @@ impl Gui {
             return commandes;
         };
         let titres: Vec<String> = onglets.iter().map(titre_onglet).collect();
+        let hotes_onglets: Vec<Option<String>> = onglets
+            .iter()
+            .map(|w| w.url().and_then(|u| u.host_str().map(str::to_string)))
+            .collect();
+        let hotes_favoris: Vec<Option<String>> = donnees
+            .favoris
+            .iter()
+            .map(|f| {
+                url::Url::parse(&f.url)
+                    .ok()
+                    .and_then(|u| u.host_str().map(str::to_string))
+            })
+            .collect();
 
         // Met à jour l'adresse affichée, sauf si l'utilisateur est en train de la modifier.
         if !self.adresse_modifiee {
             if let Some(url) = webview.url() {
-                self.adresse = url.to_string();
+                // Page « Nouvel onglet » : barre d'adresse vide, prête pour la saisie.
+                self.adresse = if crate::accueil::est_accueil(&url) {
+                    String::new()
+                } else {
+                    url.to_string()
+                };
             }
         }
         let peut_reculer = webview.can_go_back();
@@ -228,9 +255,18 @@ impl Gui {
             mode_app,
             peut_installer,
             message,
+            favicons,
         } = self;
 
         context.run(window, |ctx| {
+            let egui_ctx = ctx.ctx().clone();
+            let mut icone_de = |hote: &Option<String>| {
+                hote.as_deref()
+                    .and_then(|h| favicon_pour(favicons, &egui_ctx, h))
+            };
+            let icones_onglets: Vec<_> = hotes_onglets.iter().map(&mut icone_de).collect();
+            let icones_favoris: Vec<_> = hotes_favoris.iter().map(&mut icone_de).collect();
+
             if *mode_app {
                 *hauteur_barre = 0.0;
             } else {
@@ -253,6 +289,12 @@ impl Gui {
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
                                     for (index, titre) in titres.iter().enumerate() {
+                                        if let Some(icone) = icones_onglets[index] {
+                                            ui.add(
+                                                egui::Image::from_texture(icone)
+                                                    .fit_to_exact_size(Vec2 { x: 16.0, y: 16.0 }),
+                                            );
+                                        }
                                         let onglet = ui
                                             .add(
                                                 egui::Button::new(titre.as_str())
@@ -267,8 +309,7 @@ impl Gui {
                                         if onglet.middle_clicked() {
                                             commandes.push(Commande::Fermer(index));
                                         }
-                                        if ui
-                                            .add(bouton("×"))
+                                        if bouton_icone(ui, Icone::Fermer, true, None)
                                             .on_hover_text("Fermer l'onglet (Ctrl+W)")
                                             .clicked()
                                         {
@@ -276,8 +317,7 @@ impl Gui {
                                         }
                                         ui.separator();
                                     }
-                                    if ui
-                                        .add(bouton("+"))
+                                    if bouton_icone(ui, Icone::Plus, true, None)
                                         .on_hover_text("Nouvel onglet (Ctrl+T)")
                                         .clicked()
                                     {
@@ -297,25 +337,26 @@ impl Gui {
                             ui.available_size(),
                             egui::Layout::left_to_right(egui::Align::Center),
                             |ui| {
-                                if ui
-                                    .add_enabled(peut_reculer, bouton("⏴"))
+                                if bouton_icone(ui, Icone::Precedent, peut_reculer, None)
                                     .on_hover_text("Précédent (Alt+←)")
                                     .clicked()
                                 {
                                     *adresse_modifiee = false;
                                     commandes.push(Commande::Precedent);
                                 }
-                                if ui
-                                    .add_enabled(peut_avancer, bouton("⏵"))
+                                if bouton_icone(ui, Icone::Suivant, peut_avancer, None)
                                     .on_hover_text("Suivant (Alt+→)")
                                     .clicked()
                                 {
                                     *adresse_modifiee = false;
                                     commandes.push(Commande::Suivant);
                                 }
-                                let texte_recharger = if en_chargement { "⏳" } else { "↻" };
-                                if ui
-                                    .add(bouton(texte_recharger))
+                                let icone_recharger = if en_chargement {
+                                    Icone::Chargement
+                                } else {
+                                    Icone::Recharger
+                                };
+                                if bouton_icone(ui, icone_recharger, true, None)
                                     .on_hover_text("Recharger (F5)")
                                     .clicked()
                                 {
@@ -405,22 +446,26 @@ impl Gui {
                                 }
 
                                 // ★ : ajouter / retirer des favoris
-                                let etoile =
-                                    egui::RichText::new("★").size(18.0).color(if est_favori {
-                                        egui::Color32::from_rgb(0xff, 0xc8, 0x3d)
-                                    } else {
-                                        OSMIUM_TEXTE_DOUX
-                                    });
+                                let (icone_etoile, couleur_etoile) = if est_favori {
+                                    (
+                                        Icone::EtoilePleine,
+                                        Some(egui::Color32::from_rgb(0xff, 0xc8, 0x3d)),
+                                    )
+                                } else {
+                                    (Icone::Etoile, None)
+                                };
                                 let aide = if est_favori {
                                     "Retirer des favoris (Ctrl+D)"
                                 } else {
                                     "Ajouter aux favoris (Ctrl+D)"
                                 };
-                                if ui.add(bouton_riche(etoile)).on_hover_text(aide).clicked() {
+                                if bouton_icone(ui, icone_etoile, true, couleur_etoile)
+                                    .on_hover_text(aide)
+                                    .clicked()
+                                {
                                     commandes.push(Commande::BasculerFavori);
                                 }
-                                if ui
-                                    .add(bouton("🕘"))
+                                if bouton_icone(ui, Icone::Historique, true, None)
                                     .on_hover_text("Historique (Ctrl+H)")
                                     .clicked()
                                 {
@@ -452,7 +497,18 @@ impl Gui {
                                     )
                                     .show(ui, |ui| {
                                         ui.horizontal(|ui| {
-                                            for favori in &donnees.favoris {
+                                            for (index, favori) in
+                                                donnees.favoris.iter().enumerate()
+                                            {
+                                                if let Some(icone) = icones_favoris[index] {
+                                                    ui.add(
+                                                        egui::Image::from_texture(icone)
+                                                            .fit_to_exact_size(Vec2 {
+                                                                x: 14.0,
+                                                                y: 14.0,
+                                                            }),
+                                                    );
+                                                }
                                                 let texte = raccourcir(&favori.titre, 20);
                                                 let reponse = ui
                                                     .add(egui::Button::new(texte).frame(false))
@@ -656,31 +712,6 @@ impl Gui {
     }
 }
 
-/// Bouton sans cadre avec un texte mis en forme (couleur, taille).
-fn bouton_riche(texte: egui::RichText) -> egui::Button<'static> {
-    egui::Button::new(texte)
-        .frame(false)
-        .min_size(Vec2 { x: 32.0, y: 32.0 })
-}
-
-/// Coupe un texte trop long et ajoute « … ».
-fn raccourcir(texte: &str, max: usize) -> String {
-    let texte = texte.trim();
-    if texte.chars().count() > max {
-        let court: String = texte.chars().take(max - 1).collect();
-        format!("{court}…")
-    } else {
-        texte.to_string()
-    }
-}
-
-/// Bouton sans cadre de la barre d'outils.
-fn bouton(texte: &str) -> egui::Button<'_> {
-    egui::Button::new(texte)
-        .frame(false)
-        .min_size(Vec2 { x: 32.0, y: 32.0 })
-}
-
 // Couleurs d'OsmiumOS (reprises de l'interface du système : bleu nuit + dégradé bleu/violet).
 const OSMIUM_FOND: egui::Color32 = egui::Color32::from_rgb(0x0d, 0x12, 0x33);
 const OSMIUM_FOND_ONGLETS: egui::Color32 = egui::Color32::from_rgb(0x08, 0x0b, 0x24);
@@ -748,4 +779,187 @@ fn appliquer_theme_osmium(ctx: &egui::Context) {
         style.spacing.item_spacing = Vec2 { x: 6.0, y: 4.0 };
         style.spacing.button_padding = Vec2 { x: 10.0, y: 6.0 };
     });
+}
+
+/// Icône d'un site : chargée depuis le disque la première fois, puis gardée en mémoire.
+fn favicon_pour(
+    cache: &mut HashMap<String, Option<(egui::TextureHandle, egui::load::SizedTexture)>>,
+    ctx: &egui::Context,
+    hote: &str,
+) -> Option<egui::load::SizedTexture> {
+    if !cache.contains_key(hote) {
+        let texture = image::open(crate::accueil::chemin_favicon(hote))
+            .ok()
+            .map(|image| {
+                let rgba = image.to_rgba8();
+                let taille = [rgba.width() as usize, rgba.height() as usize];
+                let couleurs = egui::ColorImage::from_rgba_unmultiplied(taille, rgba.as_raw());
+                let poignee =
+                    ctx.load_texture(format!("favicon-{hote}"), couleurs, Default::default());
+                let texture = egui::load::SizedTexture::new(
+                    poignee.id(),
+                    Vec2 {
+                        x: taille[0] as f32,
+                        y: taille[1] as f32,
+                    },
+                );
+                (poignee, texture)
+            });
+        cache.insert(hote.to_string(), texture);
+    }
+    cache.get(hote)?.as_ref().map(|(_, texture)| *texture)
+}
+
+/// Icônes de l'interface, dessinées en vectoriel (nettes à toutes les tailles).
+#[derive(Clone, Copy)]
+enum Icone {
+    Precedent,
+    Suivant,
+    Recharger,
+    Chargement,
+    Etoile,
+    EtoilePleine,
+    Historique,
+    Plus,
+    Fermer,
+}
+
+/// Bouton carré avec une icône vectorielle. `couleur` remplace la couleur du texte.
+fn bouton_icone(
+    ui: &mut egui::Ui,
+    icone: Icone,
+    actif: bool,
+    couleur: Option<egui::Color32>,
+) -> egui::Response {
+    let taille = match icone {
+        Icone::Fermer => Vec2 { x: 22.0, y: 22.0 },
+        _ => Vec2 { x: 32.0, y: 32.0 },
+    };
+    let sens = if actif {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, reponse) = ui.allocate_exact_size(taille, sens);
+    if !ui.is_rect_visible(rect) {
+        return reponse;
+    }
+    let peintre = ui.painter();
+    if actif && reponse.hovered() {
+        let fond = if reponse.is_pointer_button_down_on() {
+            OSMIUM_ACTIF
+        } else {
+            OSMIUM_SURVOL
+        };
+        peintre.rect_filled(rect, egui::CornerRadius::same(8), fond);
+    }
+    let couleur = if !actif {
+        OSMIUM_TEXTE_DOUX.gamma_multiply(0.45)
+    } else {
+        couleur.unwrap_or(if reponse.hovered() {
+            egui::Color32::WHITE
+        } else {
+            OSMIUM_TEXTE
+        })
+    };
+    let trait_ = egui::Stroke::new(2.0, couleur);
+    let c = rect.center();
+    let p = |x: f32, y: f32| egui::pos2(c.x + x, c.y + y);
+
+    match icone {
+        Icone::Precedent => {
+            peintre.line(vec![p(3.5, -7.0), p(-3.5, 0.0), p(3.5, 7.0)], trait_);
+        }
+        Icone::Suivant => {
+            peintre.line(vec![p(-3.5, -7.0), p(3.5, 0.0), p(-3.5, 7.0)], trait_);
+        }
+        Icone::Recharger => {
+            // Arc de cercle de 300° terminé par une pointe de flèche
+            let r = 7.0;
+            let debut = -60f32.to_radians();
+            let points: Vec<egui::Pos2> = (0..=24)
+                .map(|i| {
+                    let a = debut + (i as f32 / 24.0) * 300f32.to_radians();
+                    p(r * a.cos(), r * a.sin())
+                })
+                .collect();
+            peintre.line(points, trait_);
+            let bout = p(r * debut.cos(), r * debut.sin());
+            peintre.add(egui::Shape::convex_polygon(
+                vec![
+                    egui::pos2(bout.x - 4.5, bout.y - 1.5),
+                    egui::pos2(bout.x + 2.5, bout.y - 3.5),
+                    egui::pos2(bout.x + 0.5, bout.y + 3.5),
+                ],
+                couleur,
+                egui::Stroke::NONE,
+            ));
+        }
+        Icone::Chargement => {
+            // Arc qui tourne pendant le chargement
+            let temps = ui.input(|i| i.time) as f32;
+            let r = 7.0;
+            let debut = temps * 6.0;
+            let points: Vec<egui::Pos2> = (0..=16)
+                .map(|i| {
+                    let a = debut + (i as f32 / 16.0) * 240f32.to_radians();
+                    p(r * a.cos(), r * a.sin())
+                })
+                .collect();
+            peintre.line(points, egui::Stroke::new(2.0, OSMIUM_VIOLET));
+            ui.ctx().request_repaint();
+        }
+        Icone::Etoile | Icone::EtoilePleine => {
+            let points: Vec<egui::Pos2> = (0..10)
+                .map(|i| {
+                    let r = if i % 2 == 0 { 8.5 } else { 3.6 };
+                    let a = (-90.0 + i as f32 * 36.0).to_radians();
+                    p(r * a.cos(), r * a.sin() + 0.5)
+                })
+                .collect();
+            if matches!(icone, Icone::EtoilePleine) {
+                // Étoile concave : on la remplit en triangles depuis le centre.
+                for i in 0..10 {
+                    peintre.add(egui::Shape::convex_polygon(
+                        vec![p(0.0, 0.5), points[i], points[(i + 1) % 10]],
+                        couleur,
+                        egui::Stroke::NONE,
+                    ));
+                }
+            } else {
+                peintre.add(egui::Shape::closed_line(
+                    points,
+                    egui::Stroke::new(1.6, couleur),
+                ));
+            }
+        }
+        Icone::Historique => {
+            peintre.circle_stroke(c, 8.0, egui::Stroke::new(1.8, couleur));
+            peintre.line(
+                vec![p(0.0, -4.5), p(0.0, 0.0), p(3.5, 2.5)],
+                egui::Stroke::new(1.8, couleur),
+            );
+        }
+        Icone::Plus => {
+            peintre.line_segment([p(-6.0, 0.0), p(6.0, 0.0)], trait_);
+            peintre.line_segment([p(0.0, -6.0), p(0.0, 6.0)], trait_);
+        }
+        Icone::Fermer => {
+            let t = egui::Stroke::new(1.6, couleur);
+            peintre.line_segment([p(-4.0, -4.0), p(4.0, 4.0)], t);
+            peintre.line_segment([p(4.0, -4.0), p(-4.0, 4.0)], t);
+        }
+    }
+    reponse
+}
+
+/// Coupe un texte trop long et ajoute « … ».
+fn raccourcir(texte: &str, max: usize) -> String {
+    let texte = texte.trim();
+    if texte.chars().count() > max {
+        let court: String = texte.chars().take(max - 1).collect();
+        format!("{court}…")
+    } else {
+        texte.to_string()
+    }
 }

@@ -42,9 +42,9 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - [x] Icône Osmium Browser (menu, barre des tâches) + nom de fenêtre
 - [x] Restauration des onglets au démarrage
 - [ ] Page d'erreur claire (pas de connexion, adresse fausse)
-- [ ] Favicons dans les onglets et les favoris
-- [ ] Vraies icônes pour les boutons
-- [ ] Page « Nouvel onglet » Osmium
+- [x] Favicons dans les onglets et les favoris (enregistrées dans favicons/)
+- [x] Vraies icônes vectorielles pour les boutons (← → ⟳ ★ historique + ×)
+- [x] Page « Nouvel onglet » Osmium (accueil.html : recherche + favoris en tuiles)
 - [ ] Page « Applications installées » (liste, désinstaller)
 - [ ] Suggestions dans la barre d'adresse
 - [ ] Zoom (Ctrl+ / Ctrl−), menu clic droit, curseur main sur les liens

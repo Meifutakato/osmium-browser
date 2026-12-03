@@ -91,7 +91,7 @@ impl Donnees {
 
     /// Seules les vraies pages web vont dans l'historique.
     fn a_enregistrer(url: &Url) -> bool {
-        matches!(url.scheme(), "http" | "https" | "file")
+        matches!(url.scheme(), "http" | "https" | "file") && !crate::accueil::est_accueil(url)
     }
 
     /// Ajoute une page visitée. Renvoie `true` si l'historique a changé.

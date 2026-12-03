@@ -10,6 +10,7 @@
 //!
 //! Utilisation : `osmium-browser [adresse ou recherche]`
 
+mod accueil;
 mod donnees;
 mod gui;
 mod keyutils;
@@ -46,9 +47,6 @@ use crate::gui::{Commande, Gui};
 const NOM_NAVIGATEUR: &str = "Osmium Browser";
 #[cfg(feature = "plus")]
 const NOM_NAVIGATEUR: &str = "Osmium Browser+";
-
-/// Page d'accueil par défaut.
-const PAGE_ACCUEIL: &str = "https://duckduckgo.com/";
 
 /// Moteur de recherche utilisé quand le texte saisi n'est pas une adresse.
 const RECHERCHE: &str = "https://duckduckgo.com/?q=";
@@ -111,7 +109,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let restaurer = adresse.is_none() && !mode_app;
     let premiere_page = adresse
         .map(|texte| adresse_depuis_saisie(&texte))
-        .unwrap_or_else(|| Url::parse(PAGE_ACCUEIL).expect("Page d'accueil invalide"));
+        .unwrap_or_else(|| accueil::url());
     let app = mode_app.then(|| app_id.unwrap_or_else(|| "sans-nom".to_string()));
 
     let event_loop = EventLoop::with_user_event()
@@ -298,7 +296,7 @@ impl AppState {
         let nombre = self.webviews.borrow().len();
         match commande {
             Commande::NouvelOnglet => {
-                self.nouvel_onglet(Url::parse(PAGE_ACCUEIL).expect("Page d'accueil invalide"));
+                self.nouvel_onglet(accueil::url());
                 self.gui.borrow_mut().demander_focus_adresse();
                 return;
             }
@@ -338,6 +336,7 @@ impl AppState {
                 let mut donnees = self.donnees.borrow_mut();
                 donnees.supprimer_favori(&url);
                 donnees.sauvegarder();
+                accueil::generer(&donnees);
                 self.window.request_redraw();
                 return;
             }
@@ -368,9 +367,7 @@ impl AppState {
                 webview.go_forward(1);
             }
             Commande::Recharger => webview.reload(),
-            Commande::Accueil => {
-                webview.load(Url::parse(PAGE_ACCUEIL).expect("Page d'accueil invalide"))
-            }
+            Commande::Accueil => webview.load(accueil::url()),
             Commande::Aller(texte) => {
                 if !texte.trim().is_empty() {
                     webview.load(adresse_depuis_saisie(&texte));
@@ -381,6 +378,7 @@ impl AppState {
                     let mut donnees = self.donnees.borrow_mut();
                     donnees.basculer_favori(&url, webview.page_title());
                     donnees.sauvegarder();
+                    accueil::generer(&donnees);
                 }
                 self.window.request_redraw();
             }
@@ -488,6 +486,30 @@ impl servo::WebViewDelegate for AppState {
             self.mettre_a_jour_titre(titre);
         }
         // Le titre de l'onglet change aussi.
+        self.window.request_redraw();
+    }
+
+    /// Nouvelle icône de site : enregistrée sur le disque, affichée dans l'onglet,
+    /// les favoris et la page « Nouvel onglet ».
+    fn notify_favicon_changed(&self, webview: WebView) {
+        let Some(hote) = webview.url().and_then(|u| u.host_str().map(str::to_string)) else {
+            return;
+        };
+        if let Some(image) = webview.favicon() {
+            accueil::enregistrer_favicon(&hote, &image);
+        }
+        if let Ok(mut gui) = self.gui.try_borrow_mut() {
+            gui.oublier_favicon(&hote);
+        }
+        if let Ok(donnees) = self.donnees.try_borrow() {
+            let est_favori = donnees
+                .favoris
+                .iter()
+                .any(|f| Url::parse(&f.url).is_ok_and(|u| u.host_str() == Some(hote.as_str())));
+            if est_favori {
+                accueil::generer(&donnees);
+            }
+        }
         self.window.request_redraw();
     }
 
@@ -653,6 +675,8 @@ impl ApplicationHandler<WakerEvent> for App {
             position_souris: Cell::new(DevicePoint::zero()),
             modificateurs: Cell::new(ModifiersState::empty()),
         });
+
+        accueil::generer(&app_state.donnees.borrow());
 
         let session = if *restaurer {
             let donnees = app_state.donnees.borrow();
