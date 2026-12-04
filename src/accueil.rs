@@ -150,7 +150,10 @@ const PAGE: &str = r#"<!DOCTYPE html>
   body {
     font-family: "Inter", "Noto Sans", "DejaVu Sans", sans-serif;
     color: #e6e9ff;
-    background: radial-gradient(ellipse at top, #1f2a6b 0%, #0d1233 55%, #080b24 100%);
+    /* Dégradé simple (vertical) : le dégradé radial s'affichait trop clair dans Servo */
+    background-color: #0d1233;
+    background-image: linear-gradient(180deg, #1c2666 0%, #0d1233 55%, #080b24 100%);
+    min-height: 100%;
     display: flex; flex-direction: column; align-items: center;
   }
   .haut { margin-top: 12vh; display: flex; flex-direction: column; align-items: center; }
@@ -172,13 +175,14 @@ const PAGE: &str = r#"<!DOCTYPE html>
   .tuile {
     display: flex; flex-direction: column; align-items: center; gap: 10px;
     width: 112px; box-sizing: border-box; padding: 16px 8px; border-radius: 18px; text-decoration: none; color: #e6e9ff;
-    background: rgba(23, 30, 71, 0.7); border: 1px solid transparent;
+    background-color: #171e47; border: 1px solid #1f295c;
   }
   .tuile:hover { border-color: #5b7cff; background: #1f295c; }
   .icone {
     width: 48px; height: 48px; border-radius: 14px; display: flex;
     align-items: center; justify-content: center;
-    background: linear-gradient(135deg, #5b7cff, #9b6bff);
+    background-color: #6a74ff;
+    background-image: linear-gradient(135deg, #5b7cff, #9b6bff);
     font-size: 22px; font-weight: 700; color: white; overflow: hidden;
   }
   .icone img { width: 32px; height: 32px; }

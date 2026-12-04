@@ -196,11 +196,13 @@ pub fn installer(manifeste_url: &Url, page: &Url) -> Result<String, String> {
          Terminal=false\n\
          Categories=Network;\n\
          StartupWMClass=osmium-pwa-{id}\n\
-         X-Osmium-PWA={id}\n",
+         X-Osmium-PWA={id}\n\
+         X-Osmium-URL={url}\n",
         nom = nom.replace('\n', " "),
         hote = adresse.host_str().unwrap_or(""),
         exe = argument_desktop(&executable.to_string_lossy()),
         adresse = argument_desktop(adresse.as_str()),
+        url = adresse.as_str(),
     );
     let fichier = applications.join(format!("osmium-pwa-{id}.desktop"));
     fs::write(&fichier, raccourci).map_err(|e| e.to_string())?;
@@ -212,9 +214,112 @@ pub fn installer(manifeste_url: &Url, page: &Url) -> Result<String, String> {
     Ok(nom)
 }
 
+/// Une application web installée.
+#[derive(Clone)]
+pub struct AppInstallee {
+    pub id: String,
+    pub nom: String,
+    pub url: Url,
+    /// Chemin de l'icône (PNG ou SVG), s'il y en a une.
+    pub icone: Option<PathBuf>,
+}
+
+fn dossier_applications() -> Option<PathBuf> {
+    Some(dirs::data_dir()?.join("applications"))
+}
+
+/// Liste les applications web installées par Osmium Browser.
+pub fn lister() -> Vec<AppInstallee> {
+    let Some(dossier) = dossier_applications() else {
+        return Vec::new();
+    };
+    let Ok(entrees) = fs::read_dir(&dossier) else {
+        return Vec::new();
+    };
+    let mut apps: Vec<AppInstallee> = entrees
+        .flatten()
+        .filter(|e| {
+            let nom = e.file_name().to_string_lossy().into_owned();
+            nom.starts_with("osmium-pwa-") && nom.ends_with(".desktop")
+        })
+        .filter_map(|e| lire_raccourci(&fs::read_to_string(e.path()).ok()?))
+        .collect();
+    apps.sort_by_key(|a| a.nom.to_lowercase());
+    apps
+}
+
+fn lire_raccourci(texte: &str) -> Option<AppInstallee> {
+    let valeur = |cle: &str| {
+        texte
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("{cle}=")))
+            .map(str::to_string)
+    };
+    let id = valeur("X-Osmium-PWA")?;
+    let nom = valeur("Name").unwrap_or_else(|| id.clone());
+    // Les anciennes installations n'ont pas X-Osmium-URL : on lit l'adresse dans Exec.
+    let url = valeur("X-Osmium-URL")
+        .or_else(|| {
+            let exec = valeur("Exec")?;
+            let apres = exec.split("--app ").nth(1)?;
+            let adresse = apres.trim_start_matches('"');
+            let fin = adresse.find('"').unwrap_or(adresse.len());
+            Some(adresse[..fin].replace("%%", "%"))
+        })
+        .and_then(|u| Url::parse(&u).ok())?;
+    let icone = valeur("Icon")
+        .map(PathBuf::from)
+        .filter(|chemin| chemin.is_absolute() && chemin.exists());
+    Some(AppInstallee {
+        id,
+        nom,
+        url,
+        icone,
+    })
+}
+
+/// Lance une application installée dans sa propre fenêtre.
+pub fn ouvrir(app: &AppInstallee) {
+    if let Ok(executable) = std::env::current_exe() {
+        let _ = std::process::Command::new(executable)
+            .arg("--app")
+            .arg(app.url.as_str())
+            .arg("--app-id")
+            .arg(&app.id)
+            .spawn();
+    }
+}
+
+/// Désinstalle une application : raccourci, icône et profil (cookies, données).
+pub fn desinstaller(id: &str) -> Result<(), String> {
+    // Sécurité : l'identifiant ne doit pas pouvoir sortir du dossier des applications.
+    if id.is_empty() || id.contains('/') || id.contains("..") {
+        return Err("identifiant d'application invalide".to_string());
+    }
+    let applications = dossier_applications().ok_or("dossier personnel introuvable")?;
+    let raccourci = applications.join(format!("osmium-pwa-{id}.desktop"));
+    fs::remove_file(&raccourci)
+        .map_err(|e| format!("suppression du raccourci impossible : {e}"))?;
+    if let Some(dossier) = dossier_app(id) {
+        let _ = fs::remove_dir_all(dossier);
+    }
+    let _ = std::process::Command::new("update-desktop-database")
+        .arg(&applications)
+        .status();
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lire_ancien_raccourci() {
+        let texte = "[Desktop Entry]\nName=Excalidraw\nExec=\"/usr/bin/x\" --app \"https://excalidraw.com/\" --app-id excalidraw-1\nX-Osmium-PWA=excalidraw-1\n";
+        let app = lire_raccourci(texte).unwrap();
+        assert_eq!(app.url.as_str(), "https://excalidraw.com/");
+        assert_eq!(app.nom, "Excalidraw");
+    }
 
     #[test]
     fn identifiant_propre() {

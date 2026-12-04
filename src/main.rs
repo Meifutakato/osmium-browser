@@ -124,6 +124,49 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(event_loop.run_app(&mut app)?)
 }
 
+/// Curseur de Servo → curseur d'egui (qui le transmet à la fenêtre).
+fn curseur_egui(curseur: servo::Cursor) -> egui::CursorIcon {
+    use egui::CursorIcon as E;
+    use servo::Cursor as C;
+    match curseur {
+        C::None => E::None,
+        C::Default => E::Default,
+        C::Pointer => E::PointingHand,
+        C::ContextMenu => E::ContextMenu,
+        C::Help => E::Help,
+        C::Progress => E::Progress,
+        C::Wait => E::Wait,
+        C::Cell => E::Cell,
+        C::Crosshair => E::Crosshair,
+        C::Text => E::Text,
+        C::VerticalText => E::VerticalText,
+        C::Alias => E::Alias,
+        C::Copy => E::Copy,
+        C::Move => E::Move,
+        C::NoDrop => E::NoDrop,
+        C::NotAllowed => E::NotAllowed,
+        C::Grab => E::Grab,
+        C::Grabbing => E::Grabbing,
+        C::EResize => E::ResizeEast,
+        C::NResize => E::ResizeNorth,
+        C::NeResize => E::ResizeNorthEast,
+        C::NwResize => E::ResizeNorthWest,
+        C::SResize => E::ResizeSouth,
+        C::SeResize => E::ResizeSouthEast,
+        C::SwResize => E::ResizeSouthWest,
+        C::WResize => E::ResizeWest,
+        C::EwResize => E::ResizeHorizontal,
+        C::NsResize => E::ResizeVertical,
+        C::NeswResize => E::ResizeNeSw,
+        C::NwseResize => E::ResizeNwSe,
+        C::ColResize => E::ResizeColumn,
+        C::RowResize => E::ResizeRow,
+        C::AllScroll => E::AllScroll,
+        C::ZoomIn => E::ZoomIn,
+        C::ZoomOut => E::ZoomOut,
+    }
+}
+
 /// La fenêtre est réduite (minimisée) ou de taille nulle : rien à dessiner.
 fn est_reduite(window: &Window) -> bool {
     let taille = window.inner_size();
@@ -241,7 +284,11 @@ impl AppState {
             }
         }
         self.mettre_a_jour_titre(cible.page_title());
-        self.gui.borrow_mut().onglet_change();
+        {
+            let mut gui = self.gui.borrow_mut();
+            gui.onglet_change();
+            gui.curseur_page = egui::CursorIcon::Default;
+        }
         self.window.request_redraw();
     }
 
@@ -340,6 +387,31 @@ impl AppState {
                 self.window.request_redraw();
                 return;
             }
+            Commande::BasculerApplications => {
+                let mut gui = self.gui.borrow_mut();
+                if gui.basculer_applications() {
+                    gui.applications = pwa::lister();
+                }
+                drop(gui);
+                self.window.request_redraw();
+                return;
+            }
+            Commande::OuvrirApplication(app) => {
+                pwa::ouvrir(&app);
+                return;
+            }
+            Commande::DesinstallerApplication(id) => {
+                let message = match pwa::desinstaller(&id) {
+                    Ok(()) => "Application désinstallée.".to_string(),
+                    Err(erreur) => format!("Désinstallation impossible : {erreur}"),
+                };
+                let mut gui = self.gui.borrow_mut();
+                gui.applications = pwa::lister();
+                gui.afficher_message(message);
+                drop(gui);
+                self.window.request_redraw();
+                return;
+            }
             Commande::InstallerPwa => {
                 self.installer_pwa();
                 return;
@@ -372,6 +444,32 @@ impl AppState {
                 if !texte.trim().is_empty() {
                     webview.load(adresse_depuis_saisie(&texte));
                 }
+            }
+            Commande::ZoomPlus | Commande::ZoomMoins | Commande::ZoomNormal => {
+                const NIVEAUX: [f32; 13] = [
+                    0.3, 0.5, 0.67, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0,
+                ];
+                let actuel = webview.page_zoom();
+                let nouveau = match commande {
+                    Commande::ZoomPlus => NIVEAUX
+                        .iter()
+                        .copied()
+                        .find(|n| *n > actuel + 0.01)
+                        .unwrap_or(3.0),
+                    Commande::ZoomMoins => NIVEAUX
+                        .iter()
+                        .rev()
+                        .copied()
+                        .find(|n| *n < actuel - 0.01)
+                        .unwrap_or(0.3),
+                    _ => 1.0,
+                };
+                webview.set_page_zoom(nouveau);
+                self.gui
+                    .borrow_mut()
+                    .afficher_message(format!("Zoom : {} %", (nouveau * 100.0).round()));
+                self.window.request_redraw();
+                return;
             }
             Commande::BasculerFavori => {
                 if let Some(url) = webview.url() {
@@ -461,6 +559,10 @@ impl AppState {
             // Ctrl + D : favori, Ctrl + H : historique
             _ if ctrl && lettre("d") => Commande::BasculerFavori,
             _ if ctrl && lettre("h") => Commande::BasculerHistorique,
+            // Ctrl + / Ctrl − / Ctrl 0 : zoom (aussi sur le pavé numérique)
+            Key::Character(c) if ctrl && (c == "+" || c == "=") => Commande::ZoomPlus,
+            Key::Character(c) if ctrl && c == "-" => Commande::ZoomMoins,
+            Key::Character(c) if ctrl && (c == "0" || c == "à") => Commande::ZoomNormal,
             _ => return None,
         })
     }
@@ -491,6 +593,17 @@ impl servo::WebViewDelegate for AppState {
 
     /// Nouvelle icône de site : enregistrée sur le disque, affichée dans l'onglet,
     /// les favoris et la page « Nouvel onglet ».
+    /// La page change le curseur (main sur un lien, barre de texte…).
+    fn notify_cursor_changed(&self, webview: WebView, curseur: servo::Cursor) {
+        if !self.est_actif(&webview) {
+            return;
+        }
+        if let Ok(mut gui) = self.gui.try_borrow_mut() {
+            gui.curseur_page = curseur_egui(curseur);
+        }
+        self.window.request_redraw();
+    }
+
     fn notify_favicon_changed(&self, webview: WebView) {
         let Some(hote) = webview.url().and_then(|u| u.host_str().map(str::to_string)) else {
             return;

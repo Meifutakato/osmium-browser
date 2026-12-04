@@ -13,6 +13,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::donnees::Donnees;
+use crate::pwa::AppInstallee;
 use egui::text::{CCursor, CCursorRange};
 use egui::text_edit::TextEditState;
 use egui::{Key, LayerId, PaintCallback, Panel, Vec2};
@@ -49,6 +50,14 @@ pub enum Commande {
     EffacerHistorique,
     /// Installer la page comme application web (PWA).
     InstallerPwa,
+    /// Afficher / cacher la liste des applications installées.
+    BasculerApplications,
+    OuvrirApplication(AppInstallee),
+    DesinstallerApplication(String),
+    /// Zoom de la page (Ctrl + / Ctrl − / Ctrl 0).
+    ZoomPlus,
+    ZoomMoins,
+    ZoomNormal,
 }
 
 /// Longueur maximale du titre affiché dans un onglet.
@@ -94,6 +103,13 @@ pub struct Gui {
     favicons: HashMap<String, Option<(egui::TextureHandle, egui::load::SizedTexture)>>,
     /// Message affiché quelques secondes en haut de la page.
     message: Option<(String, std::time::Instant)>,
+    /// Fenêtre des applications installées ouverte, et leur liste.
+    applications_ouvert: bool,
+    pub applications: Vec<AppInstallee>,
+    /// Curseur demandé par la page (main sur les liens, texte…).
+    pub curseur_page: egui::CursorIcon,
+    /// Liste de suggestions affichée sous la barre d'adresse.
+    suggestions_visibles: bool,
     /// Fenêtre de l'historique ouverte.
     historique_ouvert: bool,
     /// Texte tapé dans la recherche de l'historique.
@@ -146,7 +162,17 @@ impl Gui {
             peut_installer: false,
             message: None,
             favicons: HashMap::new(),
+            applications_ouvert: false,
+            applications: Vec::new(),
+            curseur_page: egui::CursorIcon::Default,
+            suggestions_visibles: false,
         }
+    }
+
+    /// Ouvre ou ferme la fenêtre des applications installées.
+    pub fn basculer_applications(&mut self) -> bool {
+        self.applications_ouvert = !self.applications_ouvert;
+        self.applications_ouvert
     }
 
     /// L'icône d'un site a changé : on la relira depuis le disque.
@@ -256,6 +282,10 @@ impl Gui {
             peut_installer,
             message,
             favicons,
+            applications_ouvert,
+            applications,
+            curseur_page,
+            suggestions_visibles,
         } = self;
 
         context.run(window, |ctx| {
@@ -369,7 +399,7 @@ impl Gui {
                                 // Place pour les boutons ★ et historique à droite de la barre.
                                 let place_installer = if *peut_installer { 150.0 } else { 0.0 };
                                 let largeur_champ =
-                                    (ui.available_width() - 2.0 * 40.0 - place_installer)
+                                    (ui.available_width() - 3.0 * 40.0 - place_installer)
                                         .max(100.0);
                                 let champ = ui.add_sized(
                                     Vec2 {
@@ -413,13 +443,40 @@ impl Gui {
                                 if !champ.has_focus() {
                                     *selection_en_attente = false;
                                 }
+                                // Suggestions (favoris + historique) pendant la saisie
+                                if champ.has_focus() && *adresse_modifiee {
+                                    *suggestions_visibles = !adresse.trim().is_empty();
+                                }
+                                if !*adresse_modifiee {
+                                    *suggestions_visibles = false;
+                                }
+                                if *suggestions_visibles {
+                                    match afficher_suggestions(
+                                        ui.ctx(),
+                                        champ.rect,
+                                        adresse,
+                                        donnees,
+                                    ) {
+                                        Suggestion::Choisie(url) => {
+                                            *suggestions_visibles = false;
+                                            *adresse_modifiee = false;
+                                            *page_a_le_focus = true;
+                                            commandes.push(Commande::Aller(url));
+                                        }
+                                        Suggestion::Fermer => *suggestions_visibles = false,
+                                        Suggestion::Rien => {}
+                                    }
+                                }
+
                                 if champ.lost_focus() {
                                     if ui.input(|i| i.key_pressed(Key::Enter)) {
+                                        *suggestions_visibles = false;
                                         *adresse_modifiee = false;
                                         commandes.push(Commande::Aller(adresse.clone()));
                                         *page_a_le_focus = true;
                                     } else if ui.input(|i| i.key_pressed(Key::Escape)) {
                                         // Échap : annule la saisie.
+                                        *suggestions_visibles = false;
                                         *adresse_modifiee = false;
                                         *page_a_le_focus = true;
                                     }
@@ -470,6 +527,12 @@ impl Gui {
                                     .clicked()
                                 {
                                     commandes.push(Commande::BasculerHistorique);
+                                }
+                                if bouton_icone(ui, Icone::Applications, true, None)
+                                    .on_hover_text("Applications installées")
+                                    .clicked()
+                                {
+                                    commandes.push(Commande::BasculerApplications);
                                 }
                             },
                         );
@@ -550,6 +613,91 @@ impl Gui {
                     bas_des_barres = barre_favoris.response.rect.max.y;
                 }
                 *hauteur_barre = bas_des_barres;
+
+                // Fenêtre des applications installées
+                if *applications_ouvert {
+                    let mut ouvert = true;
+                    egui::Window::new("Applications installées")
+                        .open(&mut ouvert)
+                        .collapsible(false)
+                        .resizable(true)
+                        .default_size(Vec2 { x: 460.0, y: 420.0 })
+                        .anchor(
+                            egui::Align2::RIGHT_TOP,
+                            Vec2 {
+                                x: -12.0,
+                                y: bas_des_barres + 8.0,
+                            },
+                        )
+                        .show(&ctx.ctx().clone(), |ui| {
+                            if applications.is_empty() {
+                                ui.label(
+                                    "Aucune application installée.\n\nSur un site comme \
+                                     excalidraw.com, clique sur « Installer l'appli ».",
+                                );
+                            }
+                            egui::ScrollArea::vertical().show(ui, |ui| {
+                                for app in applications.iter() {
+                                    ui.horizontal(|ui| {
+                                        let icone = app.icone.as_ref().and_then(|chemin| {
+                                            let cle = format!("app:{}", chemin.display());
+                                            texture_fichier(favicons, ui.ctx(), &cle, chemin)
+                                        });
+                                        match icone {
+                                            Some(icone) => {
+                                                ui.add(
+                                                    egui::Image::from_texture(icone)
+                                                        .fit_to_exact_size(Vec2 {
+                                                            x: 32.0,
+                                                            y: 32.0,
+                                                        }),
+                                                );
+                                            }
+                                            None => {
+                                                ui.allocate_exact_size(
+                                                    Vec2 { x: 32.0, y: 32.0 },
+                                                    egui::Sense::hover(),
+                                                );
+                                            }
+                                        }
+                                        ui.vertical(|ui| {
+                                            ui.label(
+                                                egui::RichText::new(app.nom.as_str()).strong(),
+                                            );
+                                            ui.label(
+                                                egui::RichText::new(
+                                                    app.url.host_str().unwrap_or(""),
+                                                )
+                                                .small()
+                                                .color(OSMIUM_TEXTE_DOUX),
+                                            );
+                                        });
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                if ui.button("Désinstaller").clicked() {
+                                                    commandes.push(
+                                                        Commande::DesinstallerApplication(
+                                                            app.id.clone(),
+                                                        ),
+                                                    );
+                                                }
+                                                if ui.button("Ouvrir").clicked() {
+                                                    commandes.push(Commande::OuvrirApplication(
+                                                        app.clone(),
+                                                    ));
+                                                }
+                                            },
+                                        );
+                                    });
+                                    ui.separator();
+                                }
+                            });
+                        });
+                    if !ouvert {
+                        *applications_ouvert = false;
+                    }
+                }
 
                 // Fenêtre de l'historique
                 if *historique_ouvert {
@@ -656,6 +804,15 @@ impl Gui {
 
             // Le reste de la fenêtre est pour la page web.
             let zone_page = ctx.available_rect_before_wrap();
+            // Curseur de la page (main sur les liens…) quand la souris est sur la page.
+            let ctx_curseur = ctx.ctx().clone();
+            let sur_page = ctx_curseur
+                .pointer_hover_pos()
+                .is_some_and(|p| zone_page.contains(p))
+                && !ctx_curseur.is_pointer_over_area();
+            if sur_page {
+                ctx_curseur.set_cursor_icon(*curseur_page);
+            }
             let echelle = ctx.pixels_per_point();
             let largeur = (zone_page.width() * echelle).round();
             let hauteur = (zone_page.height() * echelle).round();
@@ -787,27 +944,34 @@ fn favicon_pour(
     ctx: &egui::Context,
     hote: &str,
 ) -> Option<egui::load::SizedTexture> {
-    if !cache.contains_key(hote) {
-        let texture = image::open(crate::accueil::chemin_favicon(hote))
-            .ok()
-            .map(|image| {
-                let rgba = image.to_rgba8();
-                let taille = [rgba.width() as usize, rgba.height() as usize];
-                let couleurs = egui::ColorImage::from_rgba_unmultiplied(taille, rgba.as_raw());
-                let poignee =
-                    ctx.load_texture(format!("favicon-{hote}"), couleurs, Default::default());
-                let texture = egui::load::SizedTexture::new(
-                    poignee.id(),
-                    Vec2 {
-                        x: taille[0] as f32,
-                        y: taille[1] as f32,
-                    },
-                );
-                (poignee, texture)
-            });
-        cache.insert(hote.to_string(), texture);
+    texture_fichier(cache, ctx, hote, &crate::accueil::chemin_favicon(hote))
+}
+
+/// Image du disque chargée en texture, gardée en mémoire sous la clé `cle`.
+fn texture_fichier(
+    cache: &mut HashMap<String, Option<(egui::TextureHandle, egui::load::SizedTexture)>>,
+    ctx: &egui::Context,
+    cle: &str,
+    chemin: &std::path::Path,
+) -> Option<egui::load::SizedTexture> {
+    if !cache.contains_key(cle) {
+        let texture = image::open(chemin).ok().map(|image| {
+            let rgba = image.to_rgba8();
+            let taille = [rgba.width() as usize, rgba.height() as usize];
+            let couleurs = egui::ColorImage::from_rgba_unmultiplied(taille, rgba.as_raw());
+            let poignee = ctx.load_texture(format!("image-{cle}"), couleurs, Default::default());
+            let texture = egui::load::SizedTexture::new(
+                poignee.id(),
+                Vec2 {
+                    x: taille[0] as f32,
+                    y: taille[1] as f32,
+                },
+            );
+            (poignee, texture)
+        });
+        cache.insert(cle.to_string(), texture);
     }
-    cache.get(hote)?.as_ref().map(|(_, texture)| *texture)
+    cache.get(cle)?.as_ref().map(|(_, texture)| *texture)
 }
 
 /// Icônes de l'interface, dessinées en vectoriel (nettes à toutes les tailles).
@@ -822,6 +986,7 @@ enum Icone {
     Historique,
     Plus,
     Fermer,
+    Applications,
 }
 
 /// Bouton carré avec une icône vectorielle. `couleur` remplace la couleur du texte.
@@ -940,6 +1105,17 @@ fn bouton_icone(
                 egui::Stroke::new(1.8, couleur),
             );
         }
+        Icone::Applications => {
+            // Grille de 4 carrés arrondis
+            for (x, y) in [(-4.5, -4.5), (4.5, -4.5), (-4.5, 4.5), (4.5, 4.5)] {
+                peintre.rect_stroke(
+                    egui::Rect::from_center_size(p(x, y), Vec2 { x: 6.5, y: 6.5 }),
+                    egui::CornerRadius::same(2),
+                    egui::Stroke::new(1.6, couleur),
+                    egui::StrokeKind::Middle,
+                );
+            }
+        }
         Icone::Plus => {
             peintre.line_segment([p(-6.0, 0.0), p(6.0, 0.0)], trait_);
             peintre.line_segment([p(0.0, -6.0), p(0.0, 6.0)], trait_);
@@ -962,4 +1138,90 @@ fn raccourcir(texte: &str, max: usize) -> String {
     } else {
         texte.to_string()
     }
+}
+
+/// Résultat de la liste de suggestions.
+enum Suggestion {
+    Rien,
+    Fermer,
+    Choisie(String),
+}
+
+/// Liste de suggestions sous la barre d'adresse : favoris puis historique récent.
+fn afficher_suggestions(
+    ctx: &egui::Context,
+    champ: egui::Rect,
+    saisie: &str,
+    donnees: &Donnees,
+) -> Suggestion {
+    let filtre = saisie.trim().to_lowercase();
+    let mut vues = std::collections::HashSet::new();
+    let mut liste: Vec<(bool, &str, &str)> = Vec::new();
+    let correspond = |titre: &str, url: &str| {
+        titre.to_lowercase().contains(&filtre) || url.to_lowercase().contains(&filtre)
+    };
+    for favori in &donnees.favoris {
+        if correspond(&favori.titre, &favori.url) && vues.insert(favori.url.as_str()) {
+            liste.push((true, favori.titre.as_str(), favori.url.as_str()));
+        }
+    }
+    for visite in donnees.historique.iter().rev() {
+        if liste.len() >= 7 {
+            break;
+        }
+        if correspond(&visite.titre, &visite.url) && vues.insert(visite.url.as_str()) {
+            liste.push((false, visite.titre.as_str(), visite.url.as_str()));
+        }
+    }
+    liste.truncate(7);
+    if liste.is_empty() {
+        return Suggestion::Rien;
+    }
+
+    let mut resultat = Suggestion::Rien;
+    let zone = egui::Area::new(egui::Id::new("suggestions"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(champ.left_bottom() + Vec2 { x: 0.0, y: 4.0 })
+        .show(ctx, |ui| {
+            egui::Frame::default()
+                .fill(OSMIUM_FOND)
+                .stroke(egui::Stroke::new(1.0, OSMIUM_ACTIF))
+                .corner_radius(12u8)
+                .inner_margin(egui::Margin::same(6))
+                .show(ui, |ui| {
+                    ui.set_width(champ.width() - 12.0);
+                    for (favori, titre, url) in liste {
+                        let etiquette = if titre.trim().is_empty() { url } else { titre };
+                        let texte = format!(
+                            "{}{}   —   {}",
+                            if favori { "★ " } else { "" },
+                            raccourcir(etiquette, 60),
+                            raccourcir(url, 70)
+                        );
+                        let reponse = ui.add(
+                            egui::Button::new(texte)
+                                .frame(false)
+                                .wrap_mode(egui::TextWrapMode::Truncate)
+                                .min_size(Vec2 {
+                                    x: champ.width() - 12.0,
+                                    y: 28.0,
+                                }),
+                        );
+                        if reponse.clicked() {
+                            resultat = Suggestion::Choisie(url.to_string());
+                        }
+                    }
+                });
+        });
+    // Un clic ailleurs (hors de la liste et de la barre d'adresse) ferme la liste.
+    let clic_ailleurs = ctx.input(|i| {
+        i.pointer.any_pressed()
+            && i.pointer
+                .interact_pos()
+                .is_some_and(|p| !zone.response.rect.contains(p) && !champ.contains(p))
+    });
+    if clic_ailleurs && matches!(resultat, Suggestion::Rien) {
+        resultat = Suggestion::Fermer;
+    }
+    resultat
 }

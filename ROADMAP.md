@@ -45,9 +45,10 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - [x] Favicons dans les onglets et les favoris (enregistrées dans favicons/)
 - [x] Vraies icônes vectorielles pour les boutons (← → ⟳ ★ historique + ×)
 - [x] Page « Nouvel onglet » Osmium (accueil.html : recherche + favoris en tuiles)
-- [ ] Page « Applications installées » (liste, désinstaller)
-- [ ] Suggestions dans la barre d'adresse
-- [ ] Zoom (Ctrl+ / Ctrl−), menu clic droit, curseur main sur les liens
+- [x] Page « Applications installées » (liste, ouvrir, désinstaller)
+- [x] Suggestions dans la barre d'adresse (favoris + historique)
+- [x] Zoom (Ctrl+ / Ctrl− / Ctrl+0) et curseur de la page (main sur les liens)
+- [ ] Menu clic droit dans les pages
 
 ## Phases
 
@@ -76,7 +77,7 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - [x] Lecture du manifest (nom, icônes, start_url)
 - [x] Création du raccourci `.desktop` + icône dans `~/.local/share/applications/`
 - [x] Mode appli (`--app`) : fenêtre sans interface, profil séparé par PWA, nom de fenêtre propre
-- [ ] Gérer les applications installées (liste, désinstaller)
+- [x] Gérer les applications installées (liste, désinstaller)
 - [ ] Couleur de thème du manifest (`theme_color`)
 
 ### Phase 4 — Intégration à OsmiumOS

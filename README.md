@@ -42,6 +42,7 @@ La première compilation est longue (Servo est un gros projet) : compte 1 à 3 h
 | Clic molette sur un onglet | Fermer l'onglet |
 | Ctrl + D | Ajouter / retirer des favoris |
 | Ctrl + H | Historique |
+| Ctrl + + / Ctrl + − / Ctrl + 0 | Zoom avant / arrière / normal |
 
 ## Licence
 
