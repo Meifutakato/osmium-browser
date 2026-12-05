@@ -240,6 +240,8 @@ struct AppState {
     page_a_peindre: Cell<bool>,
     /// Une page (vidéo…) est en plein écran.
     plein_ecran_page: Cell<bool>,
+    /// Dernière vidéo envoyée au lecteur Osmium (évite de la lancer deux fois).
+    derniere_video: RefCell<Option<(String, std::time::Instant)>>,
     /// Touches de modification enfoncées (Ctrl, Alt, Maj, Super).
     modificateurs: Cell<ModifiersState>,
 }
@@ -278,6 +280,21 @@ impl AppState {
             .unwrap_or(true);
         if !actif || !video::est_une_video(url) {
             return false;
+        }
+        // La même vidéo peut arriver par deux chemins (clic, puis changement d'adresse) :
+        // on ne la lance qu'une fois.
+        let mut sans_marqueur = url.clone();
+        sans_marqueur.set_fragment(None);
+        let cle = sans_marqueur.to_string();
+        {
+            let mut derniere = self.derniere_video.borrow_mut();
+            if derniere
+                .as_ref()
+                .is_some_and(|(u, quand)| *u == cle && quand.elapsed().as_secs() < 5)
+            {
+                return true;
+            }
+            *derniere = Some((cle, std::time::Instant::now()));
         }
         let message = video::lire(url);
         if let Ok(mut messages) = self.messages.lock() {
@@ -926,6 +943,31 @@ impl servo::WebViewDelegate for AppState {
         self.lancer_telechargement(url, webview.url());
     }
 
+    /// L'adresse d'un onglet a changé. Attrape les vidéos YouTube arrivées autrement que par
+    /// un clic (nouvel onglet, redirection, YouTube qui change de page tout seul…).
+    fn notify_url_changed(&self, webview: WebView, url: Url) {
+        if !self.lire_video_si_besoin(&url) {
+            return;
+        }
+        // La page de la vidéo ne peut pas être lue ici : on revient en arrière,
+        // ou on ferme l'onglet ouvert juste pour elle.
+        if webview.can_go_back() {
+            webview.go_back(1);
+            return;
+        }
+        let index = self
+            .webviews
+            .borrow()
+            .iter()
+            .position(|w| w.id() == webview.id());
+        match index {
+            Some(index) if self.webviews.borrow().len() > 1 => self.fermer(index),
+            _ => {
+                webview.load(accueil::url());
+            }
+        }
+    }
+
     /// Une vidéo (ou une page) passe en plein écran ou en sort.
     fn notify_fullscreen_state_changed(&self, _webview: WebView, plein: bool) {
         self.plein_ecran_page.set(plein);
@@ -1064,6 +1106,7 @@ impl ApplicationHandler<WakerEvent> for App {
             position_souris: Cell::new(DevicePoint::zero()),
             page_a_peindre: Cell::new(true),
             plein_ecran_page: Cell::new(false),
+            derniere_video: RefCell::new(None),
             modificateurs: Cell::new(ModifiersState::empty()),
         });
 
