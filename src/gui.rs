@@ -28,6 +28,15 @@ use winit::window::Window;
 
 /// Action demandée par l'utilisateur (barre d'outils, onglets ou raccourci clavier).
 pub enum Commande {
+    /// Ctrl+F : ouvrir la barre de recherche dans la page.
+    OuvrirRecherche,
+    /// Chercher ce texte dans la page (résultat suivant, ou précédent si `arriere`).
+    Chercher { texte: String, arriere: bool },
+    FermerRecherche,
+    /// F11 : plein écran (ou sortie du plein écran d'une vidéo).
+    BasculerPleinEcran,
+    /// Ouvre le dossier Téléchargements.
+    OuvrirTelechargements,
     Precedent,
     Suivant,
     Recharger,
@@ -121,6 +130,20 @@ pub struct Gui {
     historique_ouvert: bool,
     /// Texte tapé dans la recherche de l'historique.
     recherche_historique: String,
+    /// Barre « Rechercher dans la page » (Ctrl+F), si elle est ouverte.
+    pub recherche: Option<Recherche>,
+    /// Plein écran : barres cachées.
+    pub plein_ecran: bool,
+}
+
+/// Barre de recherche dans la page.
+#[derive(Default)]
+pub struct Recherche {
+    pub texte: String,
+    /// « 2/7 », « 0/0 »… renvoyé par la page.
+    pub resultat: String,
+    /// Donner le clavier au champ au prochain dessin.
+    pub focus: bool,
 }
 
 impl Drop for Gui {
@@ -157,6 +180,8 @@ impl Gui {
         Self {
             rendering_context,
             synchro_desactivee: false,
+            recherche: None,
+            plein_ecran: false,
             context,
             hauteur_barre: 0.0,
             adresse: adresse_initiale.to_string(),
@@ -307,6 +332,8 @@ impl Gui {
             curseur_page,
             suggestions_visibles,
             synchro_desactivee: _,
+            recherche,
+            plein_ecran,
         } = self;
 
         context.run(window, |ctx| {
@@ -318,7 +345,7 @@ impl Gui {
             let icones_onglets: Vec<_> = hotes_onglets.iter().map(&mut icone_de).collect();
             let icones_favoris: Vec<_> = hotes_favoris.iter().map(&mut icone_de).collect();
 
-            if *mode_app {
+            if *mode_app || *plein_ecran {
                 *hauteur_barre = 0.0;
             } else {
                 // Barre d'onglets
@@ -638,6 +665,53 @@ impl Gui {
                                     });
                             });
                     bas_des_barres = barre_favoris.response.rect.max.y;
+                }
+
+                // Barre « Rechercher dans la page » (Ctrl+F)
+                if let Some(r) = recherche.as_mut() {
+                    let cadre = egui::Frame::default()
+                        .fill(OSMIUM_FOND)
+                        .inner_margin(egui::Margin { left: 8, right: 8, top: 2, bottom: 6 });
+                    let barre_recherche = Panel::top("recherche").frame(cadre).show_inside(ctx, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new("Rechercher dans la page").color(OSMIUM_TEXTE_DOUX));
+                            let champ = ui.add(
+                                egui::TextEdit::singleline(&mut r.texte)
+                                    .desired_width(260.0)
+                                    .hint_text("texte à trouver"),
+                            );
+                            if r.focus {
+                                champ.request_focus();
+                                r.focus = false;
+                            }
+                            let entree = champ.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            let echap = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                            let maj = ui.input(|i| i.modifiers.shift);
+                            if champ.changed() {
+                                commandes.push(Commande::Chercher { texte: r.texte.clone(), arriere: false });
+                            }
+                            if entree {
+                                commandes.push(Commande::Chercher { texte: r.texte.clone(), arriere: maj });
+                                r.focus = true;
+                            }
+                            if ui.button("Précédent").on_hover_text("Maj+Entrée").clicked() {
+                                commandes.push(Commande::Chercher { texte: r.texte.clone(), arriere: true });
+                            }
+                            if ui.button("Suivant").on_hover_text("Entrée").clicked() {
+                                commandes.push(Commande::Chercher { texte: r.texte.clone(), arriere: false });
+                            }
+                            let resultat = match r.resultat.as_str() {
+                                "" => String::new(),
+                                "0/0" => "aucun résultat".to_string(),
+                                autre => autre.to_string(),
+                            };
+                            ui.label(egui::RichText::new(resultat).color(OSMIUM_TEXTE_DOUX));
+                            if ui.button("Fermer").clicked() || (echap && (champ.has_focus() || champ.lost_focus())) {
+                                commandes.push(Commande::FermerRecherche);
+                            }
+                        });
+                    });
+                    bas_des_barres = barre_recherche.response.rect.max.y;
                 }
                 *hauteur_barre = bas_des_barres;
 

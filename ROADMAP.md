@@ -73,13 +73,17 @@ Base : Servo `0b15b34c`.
 - [x] Barre d'adresse (Ctrl+L) + boutons ← → ⟳ — interface egui, comme servoshell
 - [x] Fenêtre maximisée à l'ouverture (s'adapte à l'écran)
 - [x] Barre d'adresse testée sur OsmiumOS (sélection au clic corrigée)
-- [ ] Changement du curseur (main sur les liens)
+- [x] Changement du curseur (main sur les liens)
 
 ### Phase 2 — Interface Osmium
 - [x] Onglets : barre d'onglets, + et ×, clic molette, Ctrl+T / Ctrl+W / Ctrl+Tab
 - [x] Favoris (★, Ctrl+D, barre des favoris) et historique (🕘, Ctrl+H, recherche) — ~/.local/share/osmium-browser/donnees.json
 - [x] Thème aux couleurs d'OsmiumOS (sombre bleu nuit, accents bleu/violet)
 - [x] Liens qui ouvrent un nouvel onglet (`target="_blank"`, `window.open`)
+- [x] Fluidité : pas de blocage fenêtre cachée (Hyprland), page redessinée seulement si elle change
+- [x] Téléchargements (Servo n'en a pas) : liens vers des fichiers et `<a download>` → ~/Téléchargements, Ctrl+J (sans les cookies du site)
+- [x] Rechercher dans la page (Ctrl+F, Entrée / Maj+Entrée)
+- [x] Plein écran : vidéos (API Fullscreen) et F11, Échap pour sortir
 
 ### Phase 3 — Installation des PWA
 - [x] Détection de `<link rel="manifest">` et bouton « Installer l'appli »

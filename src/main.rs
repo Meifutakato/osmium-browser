@@ -17,6 +17,7 @@ mod erreur;
 mod gui;
 mod keyutils;
 mod pwa;
+mod telechargement;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -39,7 +40,7 @@ use winit::event::{ElementState, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::ModifiersState;
 use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
-use winit::window::{Window, WindowId};
+use winit::window::{Fullscreen, Window, WindowId};
 
 use crate::donnees::Donnees;
 use crate::gui::{Commande, Gui};
@@ -236,6 +237,8 @@ struct AppState {
     position_souris: Cell<DevicePoint>,
     /// Servo a une nouvelle image de la page (ou l'onglet a changé) : à redessiner.
     page_a_peindre: Cell<bool>,
+    /// Une page (vidéo…) est en plein écran.
+    plein_ecran_page: Cell<bool>,
     /// Touches de modification enfoncées (Ctrl, Alt, Maj, Super).
     modificateurs: Cell<ModifiersState>,
 }
@@ -461,6 +464,10 @@ impl AppState {
                 self.nouvel_onglet(adresse_depuis_saisie(&texte));
                 return;
             }
+            Commande::OuvrirTelechargements => {
+                telechargement::ouvrir_dossier();
+                return;
+            }
             Commande::FocusAdresse => {
                 self.gui.borrow_mut().demander_focus_adresse();
                 self.window.request_redraw();
@@ -473,6 +480,52 @@ impl AppState {
             return;
         };
         match commande {
+            Commande::OuvrirRecherche => {
+                if !self.mode_app {
+                    let mut gui = self.gui.borrow_mut();
+                    gui.recherche.get_or_insert_with(Default::default).focus = true;
+                    gui.page_a_le_focus = false;
+                    drop(gui);
+                    webview.set_focused(false);
+                    self.window.request_redraw();
+                }
+                return;
+            }
+            Commande::Chercher { texte, arriere } => {
+                let faible = Rc::downgrade(self);
+                webview.evaluate_javascript(script_recherche(&texte, arriere), move |resultat| {
+                    let Some(etat) = faible.upgrade() else {
+                        return;
+                    };
+                    if let (Ok(JSValue::String(r)), Ok(mut gui)) = (resultat, etat.gui.try_borrow_mut()) {
+                        if let Some(recherche) = gui.recherche.as_mut() {
+                            recherche.resultat = r;
+                        }
+                    }
+                    etat.window.request_redraw();
+                });
+                return;
+            }
+            Commande::FermerRecherche => {
+                self.gui.borrow_mut().recherche = None;
+                webview.evaluate_javascript(SCRIPT_FIN_RECHERCHE, |_| {});
+                self.gui.borrow_mut().page_a_le_focus = true;
+                self.window.request_redraw();
+            }
+            Commande::BasculerPleinEcran => {
+                let plein = self.gui.borrow().plein_ecran;
+                if plein {
+                    if self.plein_ecran_page.get() {
+                        webview.exit_fullscreen();
+                    }
+                    self.plein_ecran_page.set(false);
+                    self.window.set_fullscreen(None);
+                } else {
+                    self.window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+                }
+                self.gui.borrow_mut().plein_ecran = !plein;
+                self.window.request_redraw();
+            }
             Commande::Precedent => {
                 webview.go_back(1);
             }
@@ -524,6 +577,37 @@ impl AppState {
             _ => return,
         }
         webview.set_focused(true);
+    }
+
+    /// Télécharge un fichier dans un thread, avec un message au début et à la fin.
+    fn lancer_telechargement(&self, url: Url, page: Option<Url>) {
+        if let Ok(mut gui) = self.gui.try_borrow_mut() {
+            gui.afficher_message("Téléchargement en cours… (Ctrl+J : dossier Téléchargements)".to_string());
+        }
+        self.window.request_redraw();
+        let messages = self.messages.clone();
+        let waker = self.waker.clone();
+        std::thread::spawn(move || {
+            let message = match telechargement::telecharger(&url, page.as_ref()) {
+                Ok(chemin) => {
+                    let nom = chemin
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let _ = std::process::Command::new("notify-send")
+                        .args(["-a", "Osmium Browser", "-i", "osmium-browser"])
+                        .arg("Téléchargement terminé")
+                        .arg(&nom)
+                        .spawn();
+                    format!("Téléchargé : « {nom} » (dossier Téléchargements, Ctrl+J)")
+                }
+                Err(erreur) => format!("Téléchargement impossible : {erreur}"),
+            };
+            if let Ok(mut messages) = messages.lock() {
+                messages.push(message);
+            }
+            waker.wake();
+        });
     }
 
     /// Installe l'application web de l'onglet actif (dans un thread : réseau + disque).
@@ -604,6 +688,16 @@ impl AppState {
             Key::Character(c) if ctrl && (c == "+" || c == "=") => Commande::ZoomPlus,
             Key::Character(c) if ctrl && c == "-" => Commande::ZoomMoins,
             Key::Character(c) if ctrl && (c == "0" || c == "à") => Commande::ZoomNormal,
+            // Ctrl + F : rechercher dans la page, Ctrl + J : téléchargements
+            _ if ctrl && lettre("f") => Commande::OuvrirRecherche,
+            _ if ctrl && lettre("j") => Commande::OuvrirTelechargements,
+            // F11 : plein écran ; Échap en sort
+            Key::Named(NamedKey::F11) => Commande::BasculerPleinEcran,
+            Key::Named(NamedKey::Escape)
+                if self.gui.try_borrow().is_ok_and(|g| g.plein_ecran) =>
+            {
+                Commande::BasculerPleinEcran
+            }
             _ => return None,
         })
     }
@@ -733,6 +827,15 @@ impl servo::WebViewDelegate for AppState {
                 webview.evaluate_javascript(script, |_| {});
                 return;
             }
+            webview.evaluate_javascript(telechargement::SCRIPT_LIENS, |_| {});
+            // Nouvelle page : l'ancienne recherche ne vaut plus.
+            if self.est_actif(&webview) {
+                if let Ok(mut gui) = self.gui.try_borrow_mut() {
+                    if let Some(recherche) = gui.recherche.as_mut() {
+                        recherche.resultat.clear();
+                    }
+                }
+            }
         }
         if statut == servo::LoadStatus::Complete && !self.mode_app {
             // Cherche un manifeste d'application web dans la page.
@@ -761,6 +864,28 @@ impl servo::WebViewDelegate for AppState {
                 }
             }
             self.sauver_session();
+        }
+        self.window.request_redraw();
+    }
+
+    /// Un lien vers un fichier (.zip, .pdf…) : Servo ne sait pas le télécharger, on le fait nous-mêmes.
+    fn request_navigation(&self, webview: WebView, requete: servo::NavigationRequest) {
+        if !telechargement::est_un_fichier(&requete.url) {
+            requete.allow();
+            return;
+        }
+        let url = requete.url.clone();
+        requete.deny();
+        self.lancer_telechargement(url, webview.url());
+    }
+
+    /// Une vidéo (ou une page) passe en plein écran ou en sort.
+    fn notify_fullscreen_state_changed(&self, _webview: WebView, plein: bool) {
+        self.plein_ecran_page.set(plein);
+        self.window
+            .set_fullscreen(plein.then_some(Fullscreen::Borderless(None)));
+        if let Ok(mut gui) = self.gui.try_borrow_mut() {
+            gui.plein_ecran = plein;
         }
         self.window.request_redraw();
     }
@@ -891,6 +1016,7 @@ impl ApplicationHandler<WakerEvent> for App {
             waker: waker.clone(),
             position_souris: Cell::new(DevicePoint::zero()),
             page_a_peindre: Cell::new(true),
+            plein_ecran_page: Cell::new(false),
             modificateurs: Cell::new(ModifiersState::empty()),
         });
 
@@ -1033,7 +1159,9 @@ impl ApplicationHandler<WakerEvent> for App {
                 | Commande::FermerActif
                 | Commande::OngletSuivant
                 | Commande::OngletPrecedent
-                | Commande::BasculerHistorique),
+                | Commande::BasculerHistorique
+                | Commande::OuvrirRecherche
+                | Commande::BasculerPleinEcran),
             ) = state.raccourci(&evenement)
             {
                 state.executer(commande);
@@ -1186,3 +1314,44 @@ mod tests {
         );
     }
 }
+
+/// Script de recherche dans la page : sélectionne le résultat suivant (ou précédent)
+/// et renvoie « 3/12 ». Ne modifie pas la page (utilise la sélection de texte).
+fn script_recherche(texte: &str, arriere: bool) -> String {
+    let q = serde_json::to_string(texte).unwrap_or_else(|_| "\"\"".to_string());
+    format!(
+        r#"(function (q, arriere) {{
+    var st = window.__osmiumRecherche;
+    if (!st || st.q !== q) {{
+        st = window.__osmiumRecherche = {{ q: q, i: -1, r: [] }};
+        if (q && document.body) {{
+            var lq = q.toLowerCase();
+            var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            var n;
+            while ((n = w.nextNode()) && st.r.length < 1000) {{
+                var p = n.parentElement;
+                if (p && /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(p.tagName)) continue;
+                var t = n.data.toLowerCase(), k = t.indexOf(lq);
+                while (k >= 0 && st.r.length < 1000) {{ st.r.push([n, k]); k = t.indexOf(lq, k + lq.length); }}
+            }}
+        }}
+    }}
+    var sel = window.getSelection();
+    if (sel) sel.removeAllRanges();
+    if (!st.r.length) return q ? '0/0' : '';
+    st.i = arriere ? (st.i <= 0 ? st.r.length - 1 : st.i - 1) : (st.i + 1) % st.r.length;
+    var m = st.r[st.i];
+    try {{
+        var r = document.createRange();
+        r.setStart(m[0], m[1]);
+        r.setEnd(m[0], m[1] + q.length);
+        if (sel) sel.addRange(r);
+        if (m[0].parentElement) m[0].parentElement.scrollIntoView({{ block: 'center' }});
+    }} catch (e) {{}}
+    return (st.i + 1) + '/' + st.r.length;
+}})({q}, {arriere})"#
+    )
+}
+
+const SCRIPT_FIN_RECHERCHE: &str =
+    "window.__osmiumRecherche = null; var s = window.getSelection(); if (s) s.removeAllRanges();";
