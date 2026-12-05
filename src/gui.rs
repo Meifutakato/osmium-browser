@@ -85,6 +85,7 @@ fn titre_onglet(webview: &WebView) -> String {
 
 pub struct Gui {
     rendering_context: Rc<OffscreenRenderingContext>,
+    synchro_desactivee: bool,
     context: EguiGlow,
     /// Hauteur de la barre d'outils, en points egui (pixels logiques).
     hauteur_barre: f32,
@@ -155,6 +156,7 @@ impl Gui {
 
         Self {
             rendering_context,
+            synchro_desactivee: false,
             context,
             hauteur_barre: 0.0,
             adresse: adresse_initiale.to_string(),
@@ -236,7 +238,11 @@ impl Gui {
         actif: usize,
         donnees: &Donnees,
         dialogues: &mut Vec<crate::dialog::Dialog>,
+        page_a_peindre: bool,
     ) -> Vec<Commande> {
+        // La page n'est redessinée par Servo que si elle a changé : survoler un bouton ou
+        // animer l'icône de chargement ne redessine que la barre d'outils (plus fluide).
+        let mut peindre_page = page_a_peindre;
         self.rendering_context
             .make_current()
             .expect("Impossible d'activer le contexte de rendu");
@@ -901,12 +907,15 @@ impl Gui {
                 && hauteur >= 1.0
             {
                 webview.resize(PhysicalSize::new(largeur as u32, hauteur as u32));
+                peindre_page = true;
             }
 
-            // Servo dessine la page dans son image hors écran…
-            let _ = rendering_context.make_current();
-            webview.paint();
-            rendering_context.present();
+            // Servo dessine la page dans son image hors écran (seulement si elle a changé)…
+            if peindre_page {
+                let _ = rendering_context.make_current();
+                webview.paint();
+                rendering_context.present();
+            }
 
             // … puis egui colle cette image sous la barre d'outils.
             if let Some(dessiner_page) = rendering_context.render_to_parent_callback() {
@@ -940,10 +949,19 @@ impl Gui {
         self.rendering_context
             .make_current()
             .expect("Impossible d'activer le contexte de rendu");
+        if !self.synchro_desactivee {
+            // Par défaut, l'affichage attend que le compositeur (Hyprland) soit prêt avant de
+            // rendre la main. Fenêtre cachée (autre espace de travail) : Hyprland ne répond plus,
+            // le navigateur restait bloqué et était signalé « ne répond pas ». On n'attend plus :
+            // c'est winit (pre_present_notify) qui cale les images sur l'écran.
+            desactiver_attente_ecran();
+            self.synchro_desactivee = true;
+        }
         self.rendering_context
             .parent_context()
             .prepare_for_rendering();
         self.context.paint(window);
+        window.pre_present_notify();
         self.rendering_context.parent_context().present();
     }
 }
@@ -1320,4 +1338,33 @@ fn afficher_suggestions(
         resultat = Suggestion::Fermer;
     }
     resultat
+}
+
+/// Désactive l'attente de l'écran (« vsync ») pour la surface EGL en cours.
+/// Équivaut à `eglSwapInterval(display, 0)` ; libEGL est déjà chargée par Servo.
+fn desactiver_attente_ecran() {
+    use std::ffi::{c_char, c_int, c_void};
+    unsafe extern "C" {
+        fn dlopen(fichier: *const c_char, mode: c_int) -> *mut c_void;
+        fn dlsym(bib: *mut c_void, nom: *const c_char) -> *mut c_void;
+    }
+    const RTLD_NOW: c_int = 2;
+    unsafe {
+        let bib = dlopen(c"libEGL.so.1".as_ptr(), RTLD_NOW);
+        if bib.is_null() {
+            tracing::warn!("libEGL introuvable : attente de l'écran conservée");
+            return;
+        }
+        let ecran = dlsym(bib, c"eglGetCurrentDisplay".as_ptr());
+        let intervalle = dlsym(bib, c"eglSwapInterval".as_ptr());
+        if ecran.is_null() || intervalle.is_null() {
+            return;
+        }
+        let ecran: extern "C" fn() -> *mut c_void = std::mem::transmute(ecran);
+        let intervalle: extern "C" fn(*mut c_void, c_int) -> u32 = std::mem::transmute(intervalle);
+        let affichage = ecran();
+        if !affichage.is_null() && intervalle(affichage, 0) == 0 {
+            tracing::warn!("eglSwapInterval(0) refusé");
+        }
+    }
 }

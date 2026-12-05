@@ -234,6 +234,8 @@ struct AppState {
     waker: Waker,
     /// Dernière position connue de la souris dans la fenêtre (pixels physiques).
     position_souris: Cell<DevicePoint>,
+    /// Servo a une nouvelle image de la page (ou l'onglet a changé) : à redessiner.
+    page_a_peindre: Cell<bool>,
     /// Touches de modification enfoncées (Ctrl, Alt, Maj, Super).
     modificateurs: Cell<ModifiersState>,
 }
@@ -290,6 +292,7 @@ impl AppState {
             return;
         };
         self.actif.set(index);
+        self.page_a_peindre.set(true);
         for webview in webviews.iter() {
             if webview.id() == cible.id() {
                 webview.show();
@@ -608,6 +611,7 @@ impl AppState {
 
 impl servo::WebViewDelegate for AppState {
     fn notify_new_frame_ready(&self, _: WebView) {
+        self.page_a_peindre.set(true);
         self.window.request_redraw();
     }
 
@@ -886,6 +890,7 @@ impl ApplicationHandler<WakerEvent> for App {
             messages: Default::default(),
             waker: waker.clone(),
             position_souris: Cell::new(DevicePoint::zero()),
+            page_a_peindre: Cell::new(true),
             modificateurs: Cell::new(ModifiersState::empty()),
         });
 
@@ -953,6 +958,7 @@ impl ApplicationHandler<WakerEvent> for App {
                 // le pilote graphique, donc on attend que la fenêtre revienne.
                 if taille.width > 0 && taille.height > 0 {
                     state.window_rendering_context.resize(*taille);
+                    state.page_a_peindre.set(true);
                     state.window.request_redraw();
                 }
                 return;
@@ -986,6 +992,7 @@ impl ApplicationHandler<WakerEvent> for App {
                         state.actif.get(),
                         &donnees,
                         &mut dialogues,
+                        state.page_a_peindre.replace(false),
                     );
                     if let Some(id) = id_actif {
                         if !dialogues.is_empty() {
