@@ -84,3 +84,56 @@ jobs:
             gh release create dernier --title "Dernière version" --prerelease \
               --notes "Compilée automatiquement à chaque modification de main. Installer avec scripts/mettre-a-jour.sh" || true
           gh release upload dernier "dist/${{ matrix.binaire }}" --clobber
+
+  # Sur main uniquement : paquet Arch + dépôt pacman « osmium » (release « depot »).
+  # Voir packaging/README.md.
+  paquet:
+    name: Paquet Arch
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Binaire compilé
+        uses: actions/download-artifact@v5
+        with:
+          name: osmium-browser-linux-x86_64
+          path: packaging/arch
+
+      - name: Fabrication du paquet
+        run: |
+          pacman -Sy --noconfirm --needed github-cli >/dev/null
+          useradd -m constructeur
+          cp packaging/osmium-browser.desktop data/osmium-browser.svg LICENSE packaging/arch/
+          chown -R constructeur: packaging/arch
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1).r${{ github.run_number }}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          # makepkg ne vérifie pas les dépendances ici (-d) : elles servent à l'installation
+          su constructeur -c "cd packaging/arch && OSMIUM_PKGVER=$VERSION makepkg -d --noconfirm"
+          ls -la packaging/arch/*.pkg.tar.zst
+
+      - name: Publication dans le dépôt pacman « osmium »
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir depot && cp packaging/arch/*.pkg.tar.zst depot/
+          cd depot
+          PAQUET=$(ls *.pkg.tar.zst)
+          repo-add -q osmium.db.tar.gz "$PAQUET"
+          # pacman télécharge « osmium.db » : on publie de vrais fichiers, pas des liens
+          cp -L osmium.db.tar.gz osmium.db.vrai && cp -L osmium.files.tar.gz osmium.files.vrai
+          rm -f osmium.db osmium.files && mv osmium.db.vrai osmium.db && mv osmium.files.vrai osmium.files
+          gh release view depot >/dev/null 2>&1 || \
+            gh release create depot --title "Dépôt pacman osmium" --prerelease \
+              --notes "Dépôt pacman d'Osmium Browser. Mode d'emploi : packaging/README.md"
+          # D'abord le paquet, puis la liste qui le référence, puis le ménage
+          gh release upload depot "$PAQUET" --clobber
+          gh release upload depot osmium.db osmium.db.tar.gz osmium.files osmium.files.tar.gz --clobber
+          gh release view depot --json assets -q '.assets[].name' \
+            | grep '\.pkg\.tar\.zst$' | grep -vx "$PAQUET" \
+            | xargs -r -n1 gh release delete-asset depot -y
+          echo "Publié : $PAQUET"

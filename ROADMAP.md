@@ -90,7 +90,7 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - [ ] Couleur de thème du manifest (`theme_color`)
 
 ### Phase 4 — Intégration à OsmiumOS
-- [ ] Paquet Arch (PKGBUILD)
+- [x] Paquet Arch `osmium-browser-bin` + dépôt pacman `osmium` (release « depot », fabriqué par GitHub Actions)
 - [ ] Navigateur par défaut d'OsmiumOS
 
 ### Phase 5 — Service workers (mode hors ligne des PWA)

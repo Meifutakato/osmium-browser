@@ -1,0 +1,40 @@
+# Paquet Arch d'Osmium Browser (binaire compilé par GitHub Actions).
+#
+# Normalement, tu n'as pas à t'en servir : GitHub fabrique ce paquet à chaque modification
+# et le publie dans le dépôt pacman « osmium » (voir packaging/README.md).
+#
+# Fabrication à la main (dans ce dossier) :
+#   1. copier ici le binaire osmium-browser, ../osmium-browser.desktop,
+#      ../../data/osmium-browser.svg et ../../LICENSE
+#   2. makepkg
+pkgname=osmium-browser-bin
+pkgver=${OSMIUM_PKGVER:-0.2.0}
+pkgrel=1
+pkgdesc="Navigateur web d'OsmiumOS basé sur le moteur européen Servo"
+arch=('x86_64')
+url="https://github.com/Meifutakato/osmium-browser"
+license=('MPL-2.0')
+depends=(
+    gcc-libs glibc dbus fontconfig freetype2 harfbuzz libunwind
+    libx11 libxcursor libxi libxrandr libxkbcommon libxkbcommon-x11
+    mesa vulkan-icd-loader
+    gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav
+    hicolor-icon-theme xdg-utils
+)
+optdepends=(
+    'noto-fonts-cjk: affichage du chinois, du japonais et du coréen'
+    'noto-fonts-emoji: affichage des émojis'
+    'xdg-desktop-portal: fenêtre « Choisir un fichier » du système'
+)
+provides=('osmium-browser')
+conflicts=('osmium-browser')
+options=('!strip' '!debug')
+source=('osmium-browser' 'osmium-browser.desktop' 'osmium-browser.svg' 'LICENSE')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+    install -Dm755 osmium-browser "$pkgdir/usr/bin/osmium-browser"
+    install -Dm644 osmium-browser.desktop "$pkgdir/usr/share/applications/osmium-browser.desktop"
+    install -Dm644 osmium-browser.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/osmium-browser.svg"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

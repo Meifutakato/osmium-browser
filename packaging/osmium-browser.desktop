@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Osmium Browser
+GenericName=Navigateur web
+Comment=Navigateur web d'OsmiumOS basé sur le moteur européen Servo
+Exec=osmium-browser %u
+Icon=osmium-browser
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=osmium-browser
+Keywords=web;internet;navigateur;servo;

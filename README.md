@@ -9,6 +9,12 @@ Deux versions, un seul code :
 
 ⚠ Projet en tout début de développement (phase 1). Voir [ROADMAP.md](ROADMAP.md).
 
+## Installer sur OsmiumOS / Arch Linux (paquet)
+
+Osmium Browser est publié dans un dépôt pacman (`osmium`), voir [packaging/README.md](packaging/README.md).
+Sur OsmiumOS : `sudo bash /root/osmiumos/phase7y_navigateur.sh wylan` (installe, règle le navigateur par défaut).
+Mises à jour : `sudo pacman -Syu`.
+
 ## Récupérer le navigateur sans compiler
 
 Le plus simple : `./scripts/mettre-a-jour.sh` télécharge et installe la dernière version.

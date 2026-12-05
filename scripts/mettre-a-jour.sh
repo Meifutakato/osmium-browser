@@ -9,6 +9,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Installé en paquet (OsmiumOS, phase7y_navigateur.sh) : les mises à jour passent par pacman.
+if [ "${1:-}" != "zip" ] && pacman -Q osmium-browser-bin >/dev/null 2>&1; then
+    echo "Osmium Browser est installé en paquet : mets-le à jour avec"
+    echo "    sudo pacman -Syu"
+    echo "(ou la fenêtre Mises à jour d'OsmiumOS)."
+    exit 0
+fi
+
 DEPOT="Meifutakato/osmium-browser"
 MODE="${1:-auto}"
 
