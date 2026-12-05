@@ -776,8 +776,12 @@ impl Gui {
                             ui.add_space(12.0);
                             ui.label(
                                 egui::RichText::new(format!(
-                                    "Osmium Browser {} — moteur Servo",
-                                    env!("CARGO_PKG_VERSION")
+                                    "Osmium Browser{} {} (compilation {}) — moteur Servo",
+                                    if cfg!(feature = "plus") { "+" } else { "" },
+                                    env!("CARGO_PKG_VERSION"),
+                                    option_env!("GITHUB_SHA")
+                                        .map(|sha| &sha[..7.min(sha.len())])
+                                        .unwrap_or("locale"),
                                 ))
                                 .small()
                                 .color(OSMIUM_TEXTE_DOUX),
