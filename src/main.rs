@@ -242,6 +242,8 @@ struct AppState {
     plein_ecran_page: Cell<bool>,
     /// Dernière vidéo envoyée au lecteur Osmium (évite de la lancer deux fois).
     derniere_video: RefCell<Option<(String, std::time::Instant)>>,
+    /// Lien faible vers soi-même, pour les réponses de la page qui arrivent plus tard.
+    moi: RefCell<std::rc::Weak<AppState>>,
     /// Touches de modification enfoncées (Ctrl, Alt, Maj, Super).
     modificateurs: Cell<ModifiersState>,
 }
@@ -590,7 +592,10 @@ impl AppState {
             Commande::Aller(texte) => {
                 if !texte.trim().is_empty() {
                     let url = adresse_depuis_saisie(&texte);
-                    if !self.lire_video_si_besoin(&url) {
+                    if self.lire_video_si_besoin(&url) {
+                    } else if telechargement::est_un_fichier(&url) {
+                        self.lancer_telechargement(url, webview.url());
+                    } else {
                         webview.load(url);
                     }
                 }
@@ -884,6 +889,24 @@ impl servo::WebViewDelegate for AppState {
                 return;
             }
             webview.evaluate_javascript(telechargement::SCRIPT_LIENS, |_| {});
+            // Servo affiche « Unknown content type » pour un fichier qu'il ne sait pas
+            // montrer (lien sans extension, redirection…) : on le télécharge à sa place.
+            let faible = self.moi.borrow().clone();
+            let page = webview.clone();
+            webview.evaluate_javascript(telechargement::SCRIPT_TYPE_INCONNU, move |resultat| {
+                if !matches!(resultat, Ok(JSValue::Boolean(true))) {
+                    return;
+                }
+                let (Some(etat), Some(url)) = (faible.upgrade(), page.url()) else {
+                    return;
+                };
+                etat.lancer_telechargement(url, None);
+                if page.can_go_back() {
+                    page.go_back(1);
+                } else {
+                    page.load(accueil::url());
+                }
+            });
             let lecteur = self.donnees.try_borrow().map(|d| d.lecteur_video).unwrap_or(true);
             if lecteur && webview.url().is_some_and(|u| video::est_youtube(&u)) {
                 webview.evaluate_javascript(video::SCRIPT_YOUTUBE, |_| {});
@@ -1107,8 +1130,10 @@ impl ApplicationHandler<WakerEvent> for App {
             page_a_peindre: Cell::new(true),
             plein_ecran_page: Cell::new(false),
             derniere_video: RefCell::new(None),
+            moi: RefCell::new(std::rc::Weak::new()),
             modificateurs: Cell::new(ModifiersState::empty()),
         });
+        *app_state.moi.borrow_mut() = Rc::downgrade(&app_state);
 
         accueil::generer(&app_state.donnees.borrow());
 

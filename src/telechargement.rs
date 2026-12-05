@@ -31,6 +31,10 @@ pub const SCRIPT_LIENS: &str = r#"
 })();
 "#;
 
+/// Vrai si la page est celle que Servo affiche pour un fichier qu'il ne sait pas montrer.
+pub const SCRIPT_TYPE_INCONNU: &str = "!!(document.body && document.body.children.length === 1 \
+    && /^Unknown content type \\(/.test(document.body.textContent.trim()))";
+
 /// Extensions de fichiers que Servo ne peut pas afficher : on les télécharge.
 const EXTENSIONS: &[&str] = &[
     "zip", "7z", "rar", "gz", "tgz", "bz2", "xz", "zst", "tar", "iso", "img", "exe", "msi",
