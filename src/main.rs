@@ -13,6 +13,7 @@
 mod accueil;
 mod dialog;
 mod donnees;
+mod erreur;
 mod gui;
 mod keyutils;
 mod pwa;
@@ -716,6 +717,18 @@ impl servo::WebViewDelegate for AppState {
     fn notify_load_status_changed(&self, webview: WebView, statut: servo::LoadStatus) {
         if statut == servo::LoadStatus::Started {
             self.manifestes.borrow_mut().remove(&webview.id());
+        }
+        // Pages d'erreur de Servo (en anglais) : remplacées par la version Osmium.
+        if statut == servo::LoadStatus::Complete {
+            let script = match webview.page_title().as_deref() {
+                Some(erreur::TITRE_ERREUR_RESEAU) => Some(erreur::script_erreur_reseau()),
+                Some(erreur::TITRE_ERREUR_CERTIFICAT) => Some(erreur::script_erreur_certificat()),
+                _ => None,
+            };
+            if let Some(script) = script {
+                webview.evaluate_javascript(script, |_| {});
+                return;
+            }
         }
         if statut == servo::LoadStatus::Complete && !self.mode_app {
             // Cherche un manifeste d'application web dans la page.

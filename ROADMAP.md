@@ -41,7 +41,7 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - [x] Fenêtre réduite : ne plante plus (redimensionnement à 0 ignoré)
 - [x] Icône Osmium Browser (menu, barre des tâches) + nom de fenêtre
 - [x] Restauration des onglets au démarrage
-- [ ] Page d'erreur claire (pas de connexion, adresse fausse)
+- [x] Pages d'erreur Osmium en français (réseau + certificat), menu clic droit traduit
 - [x] Favicons dans les onglets et les favoris (enregistrées dans favicons/)
 - [x] Vraies icônes vectorielles pour les boutons (← → ⟳ ★ historique + ×)
 - [x] Page « Nouvel onglet » Osmium (accueil.html : recherche + favoris en tuiles)

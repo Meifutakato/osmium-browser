@@ -686,15 +686,17 @@ impl Dialog {
                                                 widgets.noninteractive.bg_stroke = Stroke::NONE;
                                             }
 
-                                            let button =
-                                                Button::new(RichText::new(label).color(color))
-                                                    .sense(sense)
-                                                    .corner_radius(CornerRadius::ZERO)
-                                                    .wrap_mode(egui::TextWrapMode::Extend)
-                                                    .min_size(Vec2 {
-                                                        x: MINIMUM_UI_ELEMENT_WIDTH,
-                                                        y: 0.0,
-                                                    });
+                                            let button = Button::new(
+                                                RichText::new(libelle_menu(*action, label))
+                                                    .color(color),
+                                            )
+                                            .sense(sense)
+                                            .corner_radius(CornerRadius::ZERO)
+                                            .wrap_mode(egui::TextWrapMode::Extend)
+                                            .min_size(Vec2 {
+                                                x: MINIMUM_UI_ELEMENT_WIDTH,
+                                                y: 0.0,
+                                            });
 
                                             if ui.add(button).clicked() {
                                                 selected_action = Some(*action);
@@ -764,4 +766,25 @@ fn make_dialog_label(message: &str, ui: &mut egui::Ui, input_text: Option<&mut S
         frame.content_ui.text_edit_singleline(input_text);
     }
     frame.end(ui);
+}
+
+/// Libellé français d'une entrée du menu clic droit (Servo les fournit en anglais).
+fn libelle_menu(action: servo::ContextMenuAction, anglais: &str) -> String {
+    use servo::ContextMenuAction as A;
+    match action {
+        A::GoBack => "Précédent",
+        A::GoForward => "Suivant",
+        A::Reload => "Recharger",
+        A::CopyLink => "Copier l'adresse du lien",
+        A::OpenLinkInNewWebView => "Ouvrir le lien dans un nouvel onglet",
+        A::CopyImageLink => "Copier l'adresse de l'image",
+        A::OpenImageInNewView => "Ouvrir l'image dans un nouvel onglet",
+        A::Cut => "Couper",
+        A::Copy => "Copier",
+        A::Paste => "Coller",
+        A::SelectAll => "Tout sélectionner",
+        #[allow(unreachable_patterns)]
+        _ => return anglais.to_string(),
+    }
+    .to_string()
 }
