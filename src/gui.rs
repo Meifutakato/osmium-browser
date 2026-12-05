@@ -63,6 +63,8 @@ pub enum Commande {
     BasculerParametres,
     ChangerMoteur(String),
     ChangerRestauration(bool),
+    /// Lire les vidéos YouTube avec le lecteur Osmium (mpv).
+    ChangerLecteurVideo(bool),
     /// Afficher / cacher la liste des applications installées.
     BasculerApplications,
     OuvrirApplication(AppInstallee),
@@ -739,6 +741,22 @@ impl Gui {
                                     commandes.push(Commande::ChangerMoteur(id.to_string()));
                                 }
                             }
+                            ui.add_space(12.0);
+                            ui.label(egui::RichText::new("Vidéos YouTube").strong());
+                            let mut lecteur = donnees.lecteur_video;
+                            if ui
+                                .checkbox(&mut lecteur, "Les lire avec le lecteur Osmium (mpv)")
+                                .changed()
+                            {
+                                commandes.push(Commande::ChangerLecteurVideo(lecteur));
+                            }
+                            ui.label(
+                                egui::RichText::new(
+                                    "Servo ne sait pas encore lire les vidéos YouTube : elles s'ouvrent dans mpv.",
+                                )
+                                .small()
+                                .color(OSMIUM_TEXTE_DOUX),
+                            );
                             ui.add_space(12.0);
                             ui.label(egui::RichText::new("Au démarrage").strong());
                             let mut restaurer = donnees.restaurer_onglets;

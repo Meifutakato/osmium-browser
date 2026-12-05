@@ -84,6 +84,7 @@ Base : Servo `0b15b34c`.
 - [x] Téléchargements (Servo n'en a pas) : liens vers des fichiers et `<a download>` → ~/Téléchargements, Ctrl+J (sans les cookies du site)
 - [x] Rechercher dans la page (Ctrl+F, Entrée / Maj+Entrée)
 - [x] Plein écran : vidéos (API Fullscreen) et F11, Échap pour sortir
+- [x] Lecteur Osmium : vidéos YouTube lues par mpv + yt-dlp (Servo n'a pas les Media Source Extensions) — réglable dans les Paramètres
 
 ### Phase 3 — Installation des PWA
 - [x] Détection de `<link rel="manifest">` et bouton « Installer l'appli »
@@ -100,6 +101,8 @@ Base : Servo `0b15b34c`.
 ### Phase 5 — Osmium Browser+ : correctifs de Servo
 - [ ] Authentification HTTP (correctif dans osmium-patches, à tester puis proposer à Servo)
 - [ ] Vérification Cloudflare (à étudier)
+- [ ] Page de résultats YouTube vide (servo/servo#47963)
+- [ ] Media Source Extensions (servo/servo#22416) — projet de fond, lecture des vidéos YouTube dans la page
 
 ### Phase 5b — Service workers (mode hors ligne des PWA)
 - [ ] Étudier l'état des service workers dans Servo

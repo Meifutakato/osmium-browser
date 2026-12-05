@@ -48,6 +48,9 @@ pub struct Donnees {
     /// Rouvrir les onglets de la dernière fois au démarrage.
     #[serde(default = "vrai")]
     pub restaurer_onglets: bool,
+    /// Vidéos YouTube lues par le lecteur Osmium (mpv + yt-dlp).
+    #[serde(default = "vrai")]
+    pub lecteur_video: bool,
 }
 
 impl Default for Donnees {
@@ -59,6 +62,7 @@ impl Default for Donnees {
             session_onglet_actif: 0,
             moteur: moteur_par_defaut(),
             restaurer_onglets: true,
+            lecteur_video: true,
         }
     }
 }

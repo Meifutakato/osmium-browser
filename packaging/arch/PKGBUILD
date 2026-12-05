@@ -20,6 +20,7 @@ depends=(
     mesa vulkan-icd-loader
     gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav
     hicolor-icon-theme xdg-utils
+    mpv yt-dlp libnotify
 )
 optdepends=(
     'noto-fonts-cjk: affichage du chinois, du japonais et du coréen'

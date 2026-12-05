@@ -18,6 +18,7 @@ mod gui;
 mod keyutils;
 mod pwa;
 mod telechargement;
+mod video;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -268,6 +269,24 @@ impl AppState {
             .then(|| DevicePoint::new(p.x, p.y - hauteur))
     }
 
+    /// Si `url` est une vidéo YouTube et que le lecteur Osmium est activé, la lance dans mpv.
+    fn lire_video_si_besoin(&self, url: &Url) -> bool {
+        let actif = self
+            .donnees
+            .try_borrow()
+            .map(|d| d.lecteur_video)
+            .unwrap_or(true);
+        if !actif || !video::est_une_video(url) {
+            return false;
+        }
+        let message = video::lire(url);
+        if let Ok(mut messages) = self.messages.lock() {
+            messages.push(message);
+        }
+        self.window.request_redraw();
+        true
+    }
+
     /// Ajoute un onglet déjà créé et l'affiche.
     fn ajouter_onglet(&self, webview: WebView) {
         let index = {
@@ -280,6 +299,16 @@ impl AppState {
 
     /// Ouvre un nouvel onglet sur une adresse.
     fn nouvel_onglet(self: &Rc<Self>, url: Url) {
+        // Vidéo YouTube : lue par le lecteur Osmium. S'il n'y a encore aucun onglet
+        // (lien ouvert depuis une autre appli), on ouvre aussi la page « Nouvel onglet ».
+        let url = if self.lire_video_si_besoin(&url) {
+            if !self.webviews.borrow().is_empty() {
+                return;
+            }
+            accueil::url()
+        } else {
+            url
+        };
         let webview = WebViewBuilder::new(&self.servo, self.rendering_context.clone())
             .url(url)
             .hidpi_scale_factor(Scale::new(self.window.scale_factor() as f32))
@@ -424,6 +453,13 @@ impl AppState {
                 self.window.request_redraw();
                 return;
             }
+            Commande::ChangerLecteurVideo(oui) => {
+                let mut donnees = self.donnees.borrow_mut();
+                donnees.lecteur_video = oui;
+                donnees.sauvegarder();
+                self.window.request_redraw();
+                return;
+            }
             Commande::ChangerRestauration(oui) => {
                 let mut donnees = self.donnees.borrow_mut();
                 donnees.restaurer_onglets = oui;
@@ -536,7 +572,10 @@ impl AppState {
             Commande::Accueil => webview.load(accueil::url()),
             Commande::Aller(texte) => {
                 if !texte.trim().is_empty() {
-                    webview.load(adresse_depuis_saisie(&texte));
+                    let url = adresse_depuis_saisie(&texte);
+                    if !self.lire_video_si_besoin(&url) {
+                        webview.load(url);
+                    }
                 }
             }
             Commande::ZoomPlus | Commande::ZoomMoins | Commande::ZoomNormal => {
@@ -828,6 +867,10 @@ impl servo::WebViewDelegate for AppState {
                 return;
             }
             webview.evaluate_javascript(telechargement::SCRIPT_LIENS, |_| {});
+            let lecteur = self.donnees.try_borrow().map(|d| d.lecteur_video).unwrap_or(true);
+            if lecteur && webview.url().is_some_and(|u| video::est_youtube(&u)) {
+                webview.evaluate_javascript(video::SCRIPT_YOUTUBE, |_| {});
+            }
             // Nouvelle page : l'ancienne recherche ne vaut plus.
             if self.est_actif(&webview) {
                 if let Ok(mut gui) = self.gui.try_borrow_mut() {
@@ -870,6 +913,10 @@ impl servo::WebViewDelegate for AppState {
 
     /// Un lien vers un fichier (.zip, .pdf…) : Servo ne sait pas le télécharger, on le fait nous-mêmes.
     fn request_navigation(&self, webview: WebView, requete: servo::NavigationRequest) {
+        if self.lire_video_si_besoin(&requete.url) {
+            requete.deny();
+            return;
+        }
         if !telechargement::est_un_fichier(&requete.url) {
             requete.allow();
             return;
