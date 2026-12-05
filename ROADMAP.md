@@ -51,6 +51,14 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - [x] Menu clic droit, listes déroulantes <select>, alert/confirm/prompt, choix de fichier/couleur, mot de passe HTTP, autorisations (dialog.rs, repris de servoshell)
 - [x] Paramètres : moteur de recherche (DuckDuckGo, Qwant, Ecosia, Startpage, Brave, Google), rouvrir les onglets ou non
 
+## Limites connues de Servo (pistes pour Osmium Browser+)
+- **Authentification HTTP** (05/12/2026) : la fenêtre identifiant / mot de passe s'affiche,
+  mais après « Se connecter » la page échoue avec `client error (SendRequest)`
+  (testé sur httpbin.org/basic-auth/osmium/test avec les bons identifiants).
+- **Vérification Cloudflare** (« Vérifiez que vous êtes humain ») : tourne en boucle
+  (testé sur jigsaw.w3.org/HTTP/Basic/). Concerne de nombreux sites protégés par Cloudflare.
+- **Service workers** : support partiel (mode hors ligne des PWA).
+
 ## Phases
 
 ### Phase 1 — Navigateur de base ⏳ en cours
