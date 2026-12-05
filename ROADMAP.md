@@ -48,7 +48,8 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - [x] Page « Applications installées » (liste, ouvrir, désinstaller)
 - [x] Suggestions dans la barre d'adresse (favoris + historique)
 - [x] Zoom (Ctrl+ / Ctrl− / Ctrl+0) et curseur de la page (main sur les liens)
-- [ ] Menu clic droit dans les pages
+- [x] Menu clic droit, listes déroulantes <select>, alert/confirm/prompt, choix de fichier/couleur, mot de passe HTTP, autorisations (dialog.rs, repris de servoshell)
+- [x] Paramètres : moteur de recherche (DuckDuckGo, Qwant, Ecosia, Startpage, Brave, Google), rouvrir les onglets ou non
 
 ## Phases
 

@@ -50,6 +50,10 @@ pub enum Commande {
     EffacerHistorique,
     /// Installer la page comme application web (PWA).
     InstallerPwa,
+    /// Paramètres : afficher / cacher, moteur de recherche, onglets au démarrage.
+    BasculerParametres,
+    ChangerMoteur(String),
+    ChangerRestauration(bool),
     /// Afficher / cacher la liste des applications installées.
     BasculerApplications,
     OuvrirApplication(AppInstallee),
@@ -103,6 +107,8 @@ pub struct Gui {
     favicons: HashMap<String, Option<(egui::TextureHandle, egui::load::SizedTexture)>>,
     /// Message affiché quelques secondes en haut de la page.
     message: Option<(String, std::time::Instant)>,
+    /// Fenêtre des paramètres ouverte.
+    parametres_ouvert: bool,
     /// Fenêtre des applications installées ouverte, et leur liste.
     applications_ouvert: bool,
     pub applications: Vec<AppInstallee>,
@@ -163,10 +169,16 @@ impl Gui {
             message: None,
             favicons: HashMap::new(),
             applications_ouvert: false,
+            parametres_ouvert: false,
             applications: Vec::new(),
             curseur_page: egui::CursorIcon::Default,
             suggestions_visibles: false,
         }
+    }
+
+    /// Ouvre ou ferme la fenêtre des paramètres.
+    pub fn basculer_parametres(&mut self) {
+        self.parametres_ouvert = !self.parametres_ouvert;
     }
 
     /// Ouvre ou ferme la fenêtre des applications installées.
@@ -223,6 +235,7 @@ impl Gui {
         onglets: &[WebView],
         actif: usize,
         donnees: &Donnees,
+        dialogues: &mut Vec<crate::dialog::Dialog>,
     ) -> Vec<Commande> {
         self.rendering_context
             .make_current()
@@ -283,6 +296,7 @@ impl Gui {
             message,
             favicons,
             applications_ouvert,
+            parametres_ouvert,
             applications,
             curseur_page,
             suggestions_visibles,
@@ -399,7 +413,7 @@ impl Gui {
                                 // Place pour les boutons ★ et historique à droite de la barre.
                                 let place_installer = if *peut_installer { 150.0 } else { 0.0 };
                                 let largeur_champ =
-                                    (ui.available_width() - 3.0 * 40.0 - place_installer)
+                                    (ui.available_width() - 4.0 * 40.0 - place_installer)
                                         .max(100.0);
                                 let champ = ui.add_sized(
                                     Vec2 {
@@ -534,6 +548,12 @@ impl Gui {
                                 {
                                     commandes.push(Commande::BasculerApplications);
                                 }
+                                if bouton_icone(ui, Icone::Parametres, true, None)
+                                    .on_hover_text("Paramètres")
+                                    .clicked()
+                                {
+                                    commandes.push(Commande::BasculerParametres);
+                                }
                             },
                         );
                     });
@@ -613,6 +633,61 @@ impl Gui {
                     bas_des_barres = barre_favoris.response.rect.max.y;
                 }
                 *hauteur_barre = bas_des_barres;
+
+                // Fenêtre des paramètres
+                if *parametres_ouvert {
+                    let mut ouvert = true;
+                    egui::Window::new("Paramètres")
+                        .open(&mut ouvert)
+                        .collapsible(false)
+                        .resizable(false)
+                        .default_width(380.0)
+                        .anchor(
+                            egui::Align2::RIGHT_TOP,
+                            Vec2 {
+                                x: -12.0,
+                                y: bas_des_barres + 8.0,
+                            },
+                        )
+                        .show(&ctx.ctx().clone(), |ui| {
+                            ui.label(egui::RichText::new("Moteur de recherche").strong());
+                            for (id, nom, _, _) in crate::donnees::MOTEURS {
+                                if ui.radio(donnees.moteur == *id, *nom).clicked()
+                                    && donnees.moteur != *id
+                                {
+                                    commandes.push(Commande::ChangerMoteur(id.to_string()));
+                                }
+                            }
+                            ui.add_space(12.0);
+                            ui.label(egui::RichText::new("Au démarrage").strong());
+                            let mut restaurer = donnees.restaurer_onglets;
+                            if ui
+                                .checkbox(&mut restaurer, "Rouvrir les onglets de la dernière fois")
+                                .changed()
+                            {
+                                commandes.push(Commande::ChangerRestauration(restaurer));
+                            }
+                            ui.label(
+                                egui::RichText::new(
+                                    "Sinon, le navigateur s'ouvre sur la page « Nouvel onglet ».",
+                                )
+                                .small()
+                                .color(OSMIUM_TEXTE_DOUX),
+                            );
+                            ui.add_space(12.0);
+                            ui.label(
+                                egui::RichText::new(format!(
+                                    "Osmium Browser {} — moteur Servo",
+                                    env!("CARGO_PKG_VERSION")
+                                ))
+                                .small()
+                                .color(OSMIUM_TEXTE_DOUX),
+                            );
+                        });
+                    if !ouvert {
+                        *parametres_ouvert = false;
+                    }
+                }
 
                 // Fenêtre des applications installées
                 if *applications_ouvert {
@@ -810,7 +885,11 @@ impl Gui {
                 .pointer_hover_pos()
                 .is_some_and(|p| zone_page.contains(p))
                 && !ctx_curseur.is_pointer_over_area();
-            if sur_page {
+            // Fenêtres demandées par la page (menu clic droit, <select>, alert…)
+            if !dialogues.is_empty() {
+                dialogues.retain_mut(|d| d.update(&ctx_curseur, zone_page));
+            }
+            if sur_page && dialogues.is_empty() {
                 ctx_curseur.set_cursor_icon(*curseur_page);
             }
             let echelle = ctx.pixels_per_point();
@@ -987,6 +1066,7 @@ enum Icone {
     Plus,
     Fermer,
     Applications,
+    Parametres,
 }
 
 /// Bouton carré avec une icône vectorielle. `couleur` remplace la couleur du texte.
@@ -1115,6 +1195,22 @@ fn bouton_icone(
                     egui::StrokeKind::Middle,
                 );
             }
+        }
+        Icone::Parametres => {
+            // Roue dentée : 8 dents autour d'un anneau
+            let t = egui::Stroke::new(1.8, couleur);
+            for i in 0..8 {
+                let a = (i as f32) * std::f32::consts::TAU / 8.0;
+                peintre.line_segment(
+                    [
+                        p(5.5 * a.cos(), 5.5 * a.sin()),
+                        p(8.5 * a.cos(), 8.5 * a.sin()),
+                    ],
+                    egui::Stroke::new(2.6, couleur),
+                );
+            }
+            peintre.circle_stroke(c, 5.5, t);
+            peintre.circle_stroke(c, 2.0, t);
         }
         Icone::Plus => {
             peintre.line_segment([p(-6.0, 0.0), p(6.0, 0.0)], trait_);

@@ -11,6 +11,7 @@
 //! Utilisation : `osmium-browser [adresse ou recherche]`
 
 mod accueil;
+mod dialog;
 mod donnees;
 mod gui;
 mod keyutils;
@@ -49,7 +50,15 @@ const NOM_NAVIGATEUR: &str = "Osmium Browser";
 const NOM_NAVIGATEUR: &str = "Osmium Browser+";
 
 /// Moteur de recherche utilisé quand le texte saisi n'est pas une adresse.
-const RECHERCHE: &str = "https://duckduckgo.com/?q=";
+/// Moteur de recherche choisi dans les paramètres : (adresse, paramètre).
+static MOTEUR: std::sync::RwLock<(&str, &str)> =
+    std::sync::RwLock::new(("https://duckduckgo.com/", "q"));
+
+fn choisir_moteur(id: &str) {
+    if let Ok(mut moteur) = MOTEUR.write() {
+        *moteur = donnees::moteur(id);
+    }
+}
 
 /// En cas de plantage, écrit l'erreur et la pile d'appels dans
 /// `~/.local/share/osmium-browser/plantages.log` (à envoyer pour corriger le bug).
@@ -187,8 +196,12 @@ fn adresse_depuis_saisie(texte: &str) -> Url {
             return url;
         }
     }
-    let mut url = Url::parse(RECHERCHE).expect("URL de recherche invalide");
-    url.query_pairs_mut().clear().append_pair("q", texte);
+    let (adresse, parametre) = MOTEUR
+        .read()
+        .map(|m| *m)
+        .unwrap_or(("https://duckduckgo.com/", "q"));
+    let mut url = Url::parse(adresse).expect("URL de recherche invalide");
+    url.query_pairs_mut().clear().append_pair(parametre, texte);
     url
 }
 
@@ -213,6 +226,8 @@ struct AppState {
     mode_app: bool,
     /// Manifeste d'application web trouvé dans chaque onglet.
     manifestes: Rc<RefCell<HashMap<WebViewId, Url>>>,
+    /// Fenêtres ouvertes par les pages (menu clic droit, <select>, alert…), par onglet.
+    dialogues: RefCell<HashMap<WebViewId, Vec<dialog::Dialog>>>,
     /// Messages envoyés par les tâches de fond (installation…), à afficher.
     messages: Arc<Mutex<Vec<String>>>,
     waker: Waker,
@@ -321,7 +336,8 @@ impl AppState {
             if index >= webviews.len() {
                 return;
             }
-            webviews.remove(index);
+            let ferme = webviews.remove(index);
+            self.dialogues.borrow_mut().remove(&ferme.id());
             webviews.len()
         };
         self.sauver_session();
@@ -384,6 +400,27 @@ impl AppState {
                 donnees.supprimer_favori(&url);
                 donnees.sauvegarder();
                 accueil::generer(&donnees);
+                self.window.request_redraw();
+                return;
+            }
+            Commande::BasculerParametres => {
+                self.gui.borrow_mut().basculer_parametres();
+                self.window.request_redraw();
+                return;
+            }
+            Commande::ChangerMoteur(id) => {
+                choisir_moteur(&id);
+                let mut donnees = self.donnees.borrow_mut();
+                donnees.moteur = id;
+                donnees.sauvegarder();
+                accueil::generer(&donnees);
+                self.window.request_redraw();
+                return;
+            }
+            Commande::ChangerRestauration(oui) => {
+                let mut donnees = self.donnees.borrow_mut();
+                donnees.restaurer_onglets = oui;
+                donnees.sauvegarder();
                 self.window.request_redraw();
                 return;
             }
@@ -593,6 +630,55 @@ impl servo::WebViewDelegate for AppState {
 
     /// Nouvelle icône de site : enregistrée sur le disque, affichée dans l'onglet,
     /// les favoris et la page « Nouvel onglet ».
+    /// La page demande une fenêtre : menu clic droit, liste <select>, alert, fichier…
+    fn show_embedder_control(&self, webview: WebView, controle: servo::EmbedderControl) {
+        use servo::EmbedderControl as C;
+        let dialogue = match controle {
+            C::SelectElement(liste) => dialog::Dialog::new_select_element_dialog(liste),
+            C::ColorPicker(couleur) => dialog::Dialog::new_color_picker_dialog(couleur),
+            C::FilePicker(fichier) => {
+                dialog::Dialog::new_file_dialog(fichier, &self.window, self.waker.clone())
+            }
+            C::SimpleDialog(simple) => dialog::Dialog::new_simple_dialog(simple),
+            C::ContextMenu(menu) => dialog::Dialog::new_context_menu(menu),
+            // Saisie de texte (IME) et infobulles : pas encore gérées.
+            _ => return,
+        };
+        self.dialogues
+            .borrow_mut()
+            .entry(webview.id())
+            .or_default()
+            .push(dialogue);
+        self.window.request_redraw();
+    }
+
+    fn hide_embedder_control(&self, webview: WebView, id: servo::EmbedderControlId) {
+        if let Some(liste) = self.dialogues.borrow_mut().get_mut(&webview.id()) {
+            liste.retain(|d| d.embedder_control_id() != Some(id));
+        }
+        self.window.request_redraw();
+    }
+
+    /// Un site demande une autorisation (notifications, micro…).
+    fn request_permission(&self, webview: WebView, demande: servo::PermissionRequest) {
+        self.dialogues
+            .borrow_mut()
+            .entry(webview.id())
+            .or_default()
+            .push(dialog::Dialog::new_permission_request_dialog(demande));
+        self.window.request_redraw();
+    }
+
+    /// Un site demande un identifiant et un mot de passe (authentification HTTP).
+    fn request_authentication(&self, webview: WebView, demande: servo::AuthenticationRequest) {
+        self.dialogues
+            .borrow_mut()
+            .entry(webview.id())
+            .or_default()
+            .push(dialog::Dialog::new_authentication_dialog(demande));
+        self.window.request_redraw();
+    }
+
     /// La page change le curseur (main sur un lien, barre de texte…).
     fn notify_cursor_changed(&self, webview: WebView, curseur: servo::Cursor) {
         if !self.est_actif(&webview) {
@@ -783,6 +869,7 @@ impl ApplicationHandler<WakerEvent> for App {
             donnees: RefCell::new(Donnees::charger()),
             mode_app: app.is_some(),
             manifestes: Default::default(),
+            dialogues: Default::default(),
             messages: Default::default(),
             waker: waker.clone(),
             position_souris: Cell::new(DevicePoint::zero()),
@@ -791,7 +878,8 @@ impl ApplicationHandler<WakerEvent> for App {
 
         accueil::generer(&app_state.donnees.borrow());
 
-        let session = if *restaurer {
+        choisir_moteur(&app_state.donnees.borrow().moteur);
+        let session = if *restaurer && app_state.donnees.borrow().restaurer_onglets {
             let donnees = app_state.donnees.borrow();
             let urls: Vec<Url> = donnees
                 .session
@@ -874,8 +962,27 @@ impl ApplicationHandler<WakerEvent> for App {
                             .is_some_and(|w| state.manifestes.borrow().contains_key(&w.id()));
                     gui.peut_installer = peut_installer;
                     let donnees = state.donnees.borrow();
-                    let commandes =
-                        gui.update(&state.window, &onglets, state.actif.get(), &donnees);
+                    // Les fenêtres de la page active sont sorties le temps du dessin.
+                    let id_actif = onglets.get(state.actif.get()).map(|w| w.id());
+                    let mut dialogues = id_actif
+                        .and_then(|id| state.dialogues.borrow_mut().remove(&id))
+                        .unwrap_or_default();
+                    let commandes = gui.update(
+                        &state.window,
+                        &onglets,
+                        state.actif.get(),
+                        &donnees,
+                        &mut dialogues,
+                    );
+                    if let Some(id) = id_actif {
+                        if !dialogues.is_empty() {
+                            let mut tous = state.dialogues.borrow_mut();
+                            let liste = tous.entry(id).or_default();
+                            // Garder aussi celles arrivées pendant le dessin.
+                            dialogues.append(liste);
+                            *liste = dialogues;
+                        }
+                    }
                     gui.paint(&state.window);
                     commandes
                 };
@@ -1001,7 +1108,7 @@ impl ApplicationHandler<WakerEvent> for App {
 }
 
 #[derive(Clone)]
-struct Waker(winit::event_loop::EventLoopProxy<WakerEvent>);
+pub(crate) struct Waker(winit::event_loop::EventLoopProxy<WakerEvent>);
 
 #[derive(Debug)]
 struct WakerEvent;
@@ -1009,6 +1116,13 @@ struct WakerEvent;
 impl Waker {
     fn new(event_loop: &EventLoop<WakerEvent>) -> Self {
         Self(event_loop.create_proxy())
+    }
+}
+
+/// Permet aussi de réveiller la boucle depuis une tâche asynchrone (choix de fichier).
+impl std::task::Wake for Waker {
+    fn wake(self: Arc<Self>) {
+        EventLoopWaker::wake(&*self);
     }
 }
 

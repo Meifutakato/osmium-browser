@@ -30,7 +30,7 @@ pub struct Visite {
     pub date: u64,
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Donnees {
     #[serde(default)]
     pub favoris: Vec<Favori>,
@@ -42,6 +42,64 @@ pub struct Donnees {
     pub session: Vec<String>,
     #[serde(default)]
     pub session_onglet_actif: usize,
+    /// Moteur de recherche choisi (identifiant de MOTEURS).
+    #[serde(default = "moteur_par_defaut")]
+    pub moteur: String,
+    /// Rouvrir les onglets de la dernière fois au démarrage.
+    #[serde(default = "vrai")]
+    pub restaurer_onglets: bool,
+}
+
+impl Default for Donnees {
+    fn default() -> Self {
+        Self {
+            favoris: Vec::new(),
+            historique: Vec::new(),
+            session: Vec::new(),
+            session_onglet_actif: 0,
+            moteur: moteur_par_defaut(),
+            restaurer_onglets: true,
+        }
+    }
+}
+
+fn moteur_par_defaut() -> String {
+    "duckduckgo".to_string()
+}
+
+fn vrai() -> bool {
+    true
+}
+
+/// Moteurs de recherche proposés : (identifiant, nom, adresse, paramètre de la recherche).
+pub const MOTEURS: &[(&str, &str, &str, &str)] = &[
+    ("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/", "q"),
+    ("qwant", "Qwant (France)", "https://www.qwant.com/", "q"),
+    (
+        "ecosia",
+        "Ecosia (Allemagne)",
+        "https://www.ecosia.org/search",
+        "q",
+    ),
+    (
+        "startpage",
+        "Startpage (Pays-Bas)",
+        "https://www.startpage.com/do/search",
+        "query",
+    ),
+    (
+        "brave",
+        "Brave Search",
+        "https://search.brave.com/search",
+        "q",
+    ),
+    ("google", "Google", "https://www.google.com/search", "q"),
+];
+
+/// (adresse, paramètre) du moteur choisi, DuckDuckGo si l'identifiant est inconnu.
+pub fn moteur(id: &str) -> (&'static str, &'static str) {
+    let (_, _, adresse, parametre) = MOTEURS.iter().find(|m| m.0 == id).unwrap_or(&MOTEURS[0]);
+    (*adresse, *parametre)
 }
 
 impl Donnees {

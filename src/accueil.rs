@@ -135,7 +135,21 @@ pub fn generer(donnees: &Donnees) {
 
     let page = PAGE
         .replace("{{LOGO}}", include_str!("../data/osmium-browser.svg"))
-        .replace("{{FAVORIS}}", &favoris);
+        .replace("{{FAVORIS}}", &favoris)
+        .replace(
+            "{{MOTEUR}}",
+            &html(crate::donnees::moteur(&donnees.moteur).0),
+        )
+        .replace("{{PARAMETRE}}", crate::donnees::moteur(&donnees.moteur).1)
+        .replace(
+            "{{NOM_MOTEUR}}",
+            &html(
+                crate::donnees::MOTEURS
+                    .iter()
+                    .find(|m| m.0 == donnees.moteur)
+                    .map_or("DuckDuckGo", |m| m.1.split(" (").next().unwrap_or(m.1)),
+            ),
+        );
     let _ = fs::create_dir_all(dossier());
     let _ = fs::write(chemin_page(), page);
 }
@@ -195,8 +209,8 @@ const PAGE: &str = r#"<!DOCTYPE html>
   <div class="haut">
     <div class="logo">{{LOGO}}</div>
     <h1>Osmium <span>Browser</span></h1>
-    <form action="https://duckduckgo.com/" method="get">
-      <input name="q" placeholder="Rechercher sur le web" autofocus autocomplete="off">
+    <form action="{{MOTEUR}}" method="get">
+      <input name="{{PARAMETRE}}" placeholder="Rechercher avec {{NOM_MOTEUR}}" autofocus autocomplete="off">
     </form>
   </div>
   {{FAVORIS}}

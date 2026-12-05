@@ -29,6 +29,9 @@ egui-winit = { version = "0.34.3", default-features = false, features = ["clipbo
 egui_glow = { version = "0.34.3", features = ["winit"] }
 dirs = "6"
 # Même version que Servo : sert à enregistrer / relire les icônes des sites en PNG
+itertools = "0.15"
+# Fenêtre « Choisir un fichier » du système (portail XDG)
+rfd = "0.18.0"
 image = { version = "0.25", default-features = false, features = ["png"] }
 euclid = "0.22"
 serde = { version = "1", features = ["derive"] }
