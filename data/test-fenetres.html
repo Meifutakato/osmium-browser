@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Test des fenêtres — Osmium Browser</title>
+<style>
+  body { font-family: "Noto Sans", sans-serif; background: #0d1233; color: #e6e9ff;
+         max-width: 760px; margin: 40px auto; padding: 0 20px; }
+  h1 { color: #9b6bff; }
+  section { background: #171e47; border: 1px solid #2b3778; border-radius: 14px;
+            padding: 16px 20px; margin: 16px 0; }
+  h2 { margin: 0 0 6px; font-size: 18px; }
+  p { margin: 4px 0 12px; color: #9aa3d6; }
+  button, select, input { font-size: 16px; padding: 6px 10px; border-radius: 8px; }
+  a { color: #5b7cff; }
+  #resultat { position: sticky; top: 0; padding: 10px 14px; background: #1f295c; border-radius: 10px; color: #7fd3ff; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Test des fenêtres d'Osmium Browser</h1>
+<p>Chaque bloc teste une fonction. Le résultat s'affiche ici en bleu clair :</p>
+<div id="resultat">(rien pour l'instant)</div>
+
+<section>
+  <h2>1. Menu clic droit</h2>
+  <p>Fais un clic droit sur ce lien, puis « Ouvrir dans un nouvel onglet » :</p>
+  <a href="https://servo.org">Site du projet Servo</a>
+</section>
+
+<section>
+  <h2>2. Liste déroulante</h2>
+  <p>Clique sur la liste et choisis un pays :</p>
+  <select onchange="montrer('Pays choisi : ' + this.value)">
+    <option>France</option><option>Belgique</option><option>Suisse</option>
+    <option>Canada</option><option>Allemagne</option>
+  </select>
+</section>
+
+<section>
+  <h2>3. Messages de la page</h2>
+  <button onclick="alert('Bonjour depuis Osmium Browser !')">Alerte</button>
+  <button onclick="montrer(confirm('Tu confirmes ?') ? 'Confirmé' : 'Annulé')">Confirmation</button>
+  <button onclick="montrer('Tu as écrit : ' + prompt('Ton prénom ?', ''))">Question</button>
+</section>
+
+<section>
+  <h2>4. Choisir un fichier</h2>
+  <p>La fenêtre de fichiers d'OsmiumOS doit s'ouvrir :</p>
+  <input type="file" onchange="montrer('Fichier : ' + (this.files[0] ? this.files[0].name : 'aucun'))">
+</section>
+
+<section>
+  <h2>5. Choisir une couleur</h2>
+  <input type="color" value="#5b7cff" onchange="montrer('Couleur : ' + this.value)">
+</section>
+
+<section>
+  <h2>6. Mot de passe demandé par un site</h2>
+  <p>Identifiant <b>osmium</b>, mot de passe <b>test</b> :</p>
+  <a href="https://httpbin.org/basic-auth/osmium/test">Ouvrir la page protégée</a>
+</section>
+
+<section>
+  <h2>7. Nouvelle fenêtre</h2>
+  <p>Doit s'ouvrir dans un nouvel onglet :</p>
+  <a href="https://www.wikipedia.org" target="_blank">Wikipédia (target="_blank")</a>
+</section>
+
+<script>
+  function montrer(texte) { document.getElementById('resultat').textContent = texte; }
+</script>
+</body>
+</html>
