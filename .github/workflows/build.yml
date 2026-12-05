@@ -104,7 +104,7 @@ jobs:
 
       - name: Fabrication du paquet
         run: |
-          pacman -Sy --noconfirm --needed github-cli >/dev/null
+          pacman -Sy --noconfirm --needed github-cli git >/dev/null
           useradd -m constructeur
           cp packaging/osmium-browser.desktop data/osmium-browser.svg LICENSE packaging/arch/
           chown -R constructeur: packaging/arch
