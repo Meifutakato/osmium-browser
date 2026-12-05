@@ -306,6 +306,7 @@ impl Gui {
             applications,
             curseur_page,
             suggestions_visibles,
+            synchro_desactivee: _,
         } = self;
 
         context.run(window, |ctx| {
