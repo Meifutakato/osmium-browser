@@ -89,9 +89,9 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - [x] Gérer les applications installées (liste, désinstaller)
 - [ ] Couleur de thème du manifest (`theme_color`)
 
-### Phase 4 — Intégration à OsmiumOS
+### Phase 4 — Intégration à OsmiumOS ✅
 - [x] Paquet Arch `osmium-browser-bin` + dépôt pacman `osmium` (release « depot », fabriqué par GitHub Actions)
-- [ ] Navigateur par défaut d'OsmiumOS
+- [x] Navigateur par défaut d'OsmiumOS (osmiumos : phase7y_navigateur.sh ; ISO : paquet + /etc/xdg/mimeapps.list)
 
 ### Phase 5 — Service workers (mode hors ligne des PWA)
 - [ ] Étudier l'état des service workers dans Servo
@@ -107,3 +107,4 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - 2026-12-01 — Style OsmiumOS.
 - 2026-12-01 — Favoris et historique.
 - 2026-12-01 — Installation des PWA (phase 3).
+- 2026-12-05 — Phase 4 : paquet Arch, dépôt pacman osmium, intégration OsmiumOS et ISO.
