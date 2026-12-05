@@ -23,11 +23,11 @@ Objectif : garder `osmium-patches` le plus petit possible.
 
 ### Correctifs actuellement dans osmium-patches
 
-_Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
+Base : Servo `0b15b34c`.
 
 | Correctif | PR Servo | État |
 |---|---|---|
-| — | — | — |
+| `net: Do not send URL credentials in the request target` — authentification HTTP (identifiant / mot de passe) | à proposer | à tester dans Osmium Browser+ |
 
 ## Mettre à jour Servo (environ une fois par mois)
 
@@ -93,7 +93,11 @@ _Aucun pour l'instant (branche identique à Servo `0b15b34c`)._
 - [x] Paquet Arch `osmium-browser-bin` + dépôt pacman `osmium` (release « depot », fabriqué par GitHub Actions)
 - [x] Navigateur par défaut d'OsmiumOS (osmiumos : phase7y_navigateur.sh ; ISO : paquet + /etc/xdg/mimeapps.list)
 
-### Phase 5 — Service workers (mode hors ligne des PWA)
+### Phase 5 — Osmium Browser+ : correctifs de Servo
+- [ ] Authentification HTTP (correctif dans osmium-patches, à tester puis proposer à Servo)
+- [ ] Vérification Cloudflare (à étudier)
+
+### Phase 5b — Service workers (mode hors ligne des PWA)
 - [ ] Étudier l'état des service workers dans Servo
 - [ ] Contributions dans `osmium-patches` + PR vers Servo
 

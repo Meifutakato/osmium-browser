@@ -9,6 +9,19 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Osmium Browser+ (Servo modifié) : installé à côté, sous le nom osmium-browser-plus,
+# sans toucher à la version normale.
+if [ "${1:-}" = "plus" ]; then
+    URL="https://github.com/Meifutakato/osmium-browser/releases/download/dernier/osmium-browser-plus"
+    mkdir -p "$HOME/.local/bin"
+    echo "==> Téléchargement d'Osmium Browser+ : $URL"
+    curl -fL --progress-bar -o "$HOME/.local/bin/osmium-browser-plus.tmp" "$URL"
+    chmod +x "$HOME/.local/bin/osmium-browser-plus.tmp"
+    mv "$HOME/.local/bin/osmium-browser-plus.tmp" "$HOME/.local/bin/osmium-browser-plus"
+    echo "==> Installé : lance-le avec  osmium-browser-plus"
+    exit 0
+fi
+
 # Installé en paquet (OsmiumOS, phase7y_navigateur.sh) : les mises à jour passent par pacman.
 if [ "${1:-}" != "zip" ] && pacman -Q osmium-browser-bin >/dev/null 2>&1; then
     echo "Osmium Browser est installé en paquet : mets-le à jour avec"
