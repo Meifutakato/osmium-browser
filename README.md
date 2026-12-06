@@ -5,7 +5,7 @@ Navigateur web d'**OsmiumOS**, construit sur le moteur européen et libre [Servo
 Deux versions, un seul code :
 
 - **Osmium Browser** — utilise Servo officiel, sans modification.
-- **Osmium Browser+** — utilise [notre fork de Servo](https://github.com/Meifutakato/servo/tree/osmium-patches), avec des améliorations pas encore intégrées dans Servo.
+- **Osmium Browser+** — utilise [notre fork de Servo](https://github.com/Meifutakato/servo/tree/osmium-patches), avec nos propres corrections du moteur.
 
 ⚠ Projet en tout début de développement (phase 1). Voir [ROADMAP.md](ROADMAP.md).
 

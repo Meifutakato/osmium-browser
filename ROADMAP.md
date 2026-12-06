@@ -14,20 +14,23 @@ Un seul code de navigateur (`src/`). Seul le moteur change.
 
 ## Cycle d'une modification du moteur
 
-1. Coder la modification dans le fork, branche `osmium-patches`.
-2. Proposer la même modification au projet Servo (pull request vers `servo/servo`).
-3. Tant qu'elle n'est pas acceptée : seule Osmium Browser+ en profite.
-4. Dès qu'elle est intégrée dans Servo : la supprimer du fork.
+Servo interdit les contributions faites avec une IA (code, issues, commentaires) :
+**on ne propose rien au projet Servo.** Les corrections restent dans notre fork.
 
-Objectif : garder `osmium-patches` le plus petit possible.
+1. Coder la modification dans le fork, branche `osmium-patches`.
+2. La tester dans Osmium Browser+.
+3. Garder Osmium Browser (sans +) sur Servo officiel : version de secours propre.
+4. Si Servo corrige le même bug de son côté : supprimer notre correctif du fork à la mise à jour suivante.
+
+Objectif : garder `osmium-patches` le plus petit possible (moins de conflits à chaque mise à jour de Servo).
 
 ### Correctifs actuellement dans osmium-patches
 
 Base : Servo `0b15b34c`.
 
-| Correctif | PR Servo | État |
-|---|---|---|
-| `net: Do not send URL credentials in the request target` — authentification HTTP (identifiant / mot de passe) | à proposer | à tester dans Osmium Browser+ |
+| Correctif | État |
+|---|---|
+| `net: Do not send URL credentials in the request target` — authentification HTTP (identifiant / mot de passe) | ✅ testé le 6 déc. 2026 (httpbin, « authenticated: true ») |
 
 ## Mettre à jour Servo (environ une fois par mois)
 
@@ -99,9 +102,10 @@ Base : Servo `0b15b34c`.
 - [x] Navigateur par défaut d'OsmiumOS (osmiumos : phase7y_navigateur.sh ; ISO : paquet + /etc/xdg/mimeapps.list)
 
 ### Phase 5 — Osmium Browser+ : correctifs de Servo
-- [ ] Authentification HTTP (correctif dans osmium-patches, à tester puis proposer à Servo)
+- [x] Authentification HTTP (correctif dans osmium-patches, testé) ; mot de passe retiré de la barre d'adresse, de l'historique et de la session
 - [ ] Vérification Cloudflare (à étudier)
 - [ ] Page de résultats YouTube vide (servo/servo#47963)
+- [ ] Icônes en carrés noirs (Wikipédia)
 - [ ] Media Source Extensions (servo/servo#22416) — projet de fond, lecture des vidéos YouTube dans la page
 
 ### Phase 5b — Service workers (mode hors ligne des PWA)
