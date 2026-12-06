@@ -1453,15 +1453,30 @@ fn script_recherche(texte: &str, arriere: bool) -> String {
     }}
     var sel = window.getSelection();
     if (sel) sel.removeAllRanges();
-    if (!st.r.length) return q ? '0/0' : '';
+    var marque = document.getElementById('__osmium_surlignage');
+    if (!st.r.length) {{ if (marque) marque.remove(); return q ? '0/0' : ''; }}
     st.i = arriere ? (st.i <= 0 ? st.r.length - 1 : st.i - 1) : (st.i + 1) % st.r.length;
     var m = st.r[st.i];
     try {{
         var r = document.createRange();
         r.setStart(m[0], m[1]);
         r.setEnd(m[0], m[1] + q.length);
-        if (sel) sel.addRange(r);
         if (m[0].parentElement) m[0].parentElement.scrollIntoView({{ block: 'center' }});
+        // Surlignage aux couleurs d'Osmium (la sélection du texte reste grise tant que le
+        // clavier est dans la barre de recherche) : un cadre posé par-dessus le mot.
+        var b = r.getBoundingClientRect();
+        if (!marque) {{
+            marque = document.createElement('div');
+            marque.id = '__osmium_surlignage';
+            marque.style.cssText = 'position:absolute;pointer-events:none;z-index:2147483647;'
+                + 'background:rgba(155,107,255,0.40);outline:2px solid #9b6bff;border-radius:3px;'
+                + 'box-shadow:0 0 10px rgba(91,124,255,0.7);';
+            document.documentElement.appendChild(marque);
+        }}
+        marque.style.left = (b.left + window.scrollX - 2) + 'px';
+        marque.style.top = (b.top + window.scrollY - 1) + 'px';
+        marque.style.width = (b.width + 4) + 'px';
+        marque.style.height = (b.height + 2) + 'px';
     }} catch (e) {{}}
     return (st.i + 1) + '/' + st.r.length;
 }})({q}, {arriere})"#
@@ -1469,4 +1484,5 @@ fn script_recherche(texte: &str, arriere: bool) -> String {
 }
 
 const SCRIPT_FIN_RECHERCHE: &str =
-    "window.__osmiumRecherche = null; var s = window.getSelection(); if (s) s.removeAllRanges();";
+    "window.__osmiumRecherche = null; var s = window.getSelection(); if (s) s.removeAllRanges(); \
+     var m = document.getElementById('__osmium_surlignage'); if (m) m.remove();";
