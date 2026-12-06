@@ -254,3 +254,12 @@ mod tests {
         assert!(!d.est_favori("https://servo.org/"));
     }
 }
+
+/// L'adresse sans identifiant ni mot de passe (`https://nom:motdepasse@site/` → `https://site/`).
+/// Après une connexion à un site protégé, Servo garde ces informations dans l'adresse :
+/// on ne doit jamais les afficher ni les enregistrer (historique, favoris, session).
+pub fn sans_identifiants(mut url: url::Url) -> url::Url {
+    let _ = url.set_username("");
+    let _ = url.set_password(None);
+    url
+}

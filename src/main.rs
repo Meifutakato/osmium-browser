@@ -371,7 +371,7 @@ impl AppState {
             .webviews
             .borrow()
             .iter()
-            .filter_map(|w| w.url())
+            .filter_map(|w| w.url().map(donnees::sans_identifiants))
             .filter(|u| matches!(u.scheme(), "http" | "https" | "file"))
             .map(|u| u.to_string())
             .collect();
@@ -627,7 +627,7 @@ impl AppState {
                 return;
             }
             Commande::BasculerFavori => {
-                if let Some(url) = webview.url() {
+                if let Some(url) = webview.url().map(donnees::sans_identifiants) {
                     let mut donnees = self.donnees.borrow_mut();
                     donnees.basculer_favori(&url, webview.page_title());
                     donnees.sauvegarder();
@@ -941,7 +941,7 @@ impl servo::WebViewDelegate for AppState {
             });
         }
         if statut == servo::LoadStatus::Complete && !self.mode_app {
-            if let (Some(url), Ok(mut donnees)) = (webview.url(), self.donnees.try_borrow_mut()) {
+            if let (Some(url), Ok(mut donnees)) = (webview.url().map(donnees::sans_identifiants), self.donnees.try_borrow_mut()) {
                 if donnees.ajouter_visite(&url, webview.page_title()) {
                     donnees.sauvegarder();
                 }

@@ -295,7 +295,7 @@ impl Gui {
 
         // Met à jour l'adresse affichée, sauf si l'utilisateur est en train de la modifier.
         if !self.adresse_modifiee {
-            if let Some(url) = webview.url() {
+            if let Some(url) = webview.url().map(crate::donnees::sans_identifiants) {
                 // Page « Nouvel onglet » : barre d'adresse vide, prête pour la saisie.
                 self.adresse = if crate::accueil::est_accueil(&url) {
                     String::new()
@@ -306,7 +306,9 @@ impl Gui {
         }
         let peut_reculer = webview.can_go_back();
         let peut_avancer = webview.can_go_forward();
-        let url_actuelle = webview.url().map(|u| u.to_string()).unwrap_or_default();
+        let url_actuelle = webview
+            .url()
+            .map(|u| crate::donnees::sans_identifiants(u).to_string()).unwrap_or_default();
         let est_favori = donnees.est_favori(&url_actuelle);
         let en_chargement = matches!(
             webview.load_status(),
