@@ -144,18 +144,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     // erreur de segmentation) : le système enregistrait alors un rapport de plantage de
     // plusieurs centaines de Mo, et la fenêtre restait affichée de longues secondes.
     // Tout ce qui compte (favoris, historique, session) est déjà enregistré à ce stade.
-    drop(app_sans_nettoyage(app));
+    // L'application n'est pas détruite : c'est justement ce nettoyage qui plante.
+    std::mem::forget(app);
     unsafe extern "C" {
         fn _exit(code: std::ffi::c_int) -> !;
     }
     unsafe { _exit(0) }
 }
 
-/// Garde l'application en vie jusqu'à la sortie : ne pas la détruire évite le nettoyage
-/// du moteur qui plante (voir `main`).
-fn app_sans_nettoyage(app: App) -> std::mem::ManuallyDrop<App> {
-    std::mem::ManuallyDrop::new(app)
-}
 
 /// Mesure du temps de démarrage et de fermeture, écrite dans
 /// ~/.local/share/osmium-browser/temps.log (pour trouver ce qui est lent).
