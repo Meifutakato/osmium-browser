@@ -930,6 +930,8 @@ impl servo::WebViewDelegate for AppState {
         }
         // Pages d'erreur de Servo (en anglais) : remplacées par la version Osmium.
         if statut == servo::LoadStatus::Complete {
+            static PREMIERE_PAGE: std::sync::Once = std::sync::Once::new();
+            PREMIERE_PAGE.call_once(|| temps("première page chargée"));
             let script = match webview.page_title().as_deref() {
                 Some(erreur::TITRE_ERREUR_RESEAU) => Some(erreur::script_erreur_reseau()),
                 Some(erreur::TITRE_ERREUR_CERTIFICAT) => Some(erreur::script_erreur_certificat()),
@@ -1272,6 +1274,8 @@ impl ApplicationHandler<WakerEvent> for App {
                 return;
             }
             WindowEvent::RedrawRequested => {
+                static PREMIERE: std::sync::Once = std::sync::Once::new();
+                PREMIERE.call_once(|| temps("première image affichée"));
                 let commandes = {
                     let mut gui = state.gui.borrow_mut();
                     if let Ok(mut messages) = state.messages.lock() {
