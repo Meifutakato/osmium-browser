@@ -96,6 +96,7 @@ fn installer_journal_plantages() {
 
 fn main() -> Result<(), Box<dyn Error>> {
     installer_journal_plantages();
+    temps("démarrage du programme");
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .expect("Impossible d'installer le fournisseur de cryptographie");
@@ -133,7 +134,33 @@ fn main() -> Result<(), Box<dyn Error>> {
         app,
         restaurer,
     };
-    Ok(event_loop.run_app(&mut app)?)
+    let resultat = event_loop.run_app(&mut app);
+    temps("boucle terminée, sortie du programme");
+    Ok(resultat?)
+}
+
+/// Mesure du temps de démarrage et de fermeture, écrite dans
+/// ~/.local/share/osmium-browser/temps.log (pour trouver ce qui est lent).
+fn temps(etape: &str) {
+    use std::io::Write;
+    use std::sync::OnceLock;
+    static DEBUT: OnceLock<std::time::Instant> = OnceLock::new();
+    let debut = DEBUT.get_or_init(std::time::Instant::now);
+    let Some(dossier) = pwa::dossier_donnees() else {
+        return;
+    };
+    let chemin = dossier.join("temps.log");
+    // Le fichier reste petit : on repart de zéro à chaque démarrage.
+    let nouveau = etape == "démarrage du programme";
+    let fichier = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(!nouveau)
+        .truncate(nouveau)
+        .open(chemin);
+    if let Ok(mut fichier) = fichier {
+        let _ = writeln!(fichier, "{:>6} ms  {etape}", debut.elapsed().as_millis());
+    }
 }
 
 /// Curseur de Servo → curseur d'egui (qui le transmet à la fenêtre).
@@ -244,6 +271,9 @@ struct AppState {
     derniere_video: RefCell<Option<(String, std::time::Instant)>>,
     /// Lien faible vers soi-même, pour les réponses de la page qui arrivent plus tard.
     moi: RefCell<std::rc::Weak<AppState>>,
+    /// Onglets rouverts au démarrage mais pas encore chargés : chargés au premier clic.
+    /// (Charger tous les onglets d'un coup ralentissait le démarrage et prenait de la RAM.)
+    differes: RefCell<HashMap<WebViewId, Url>>,
     /// Touches de modification enfoncées (Ctrl, Alt, Maj, Super).
     modificateurs: Cell<ModifiersState>,
 }
@@ -271,6 +301,20 @@ impl AppState {
         // Sous les barres, et pas sur une fenêtre de l'interface (historique…).
         (p.y >= hauteur && !self.gui.borrow().pointeur_sur_interface())
             .then(|| DevicePoint::new(p.x, p.y - hauteur))
+    }
+
+    /// Onglet restauré sans charger la page : une page vide titrée avec le nom du site.
+    fn nouvel_onglet_differe(self: &Rc<Self>, url: Url) {
+        let nom = url.host_str().unwrap_or("Onglet").trim_start_matches("www.").to_string();
+        let attente = Url::parse(&format!(
+            "data:text/html;charset=utf-8,<title>{}</title><body style=\"background:%230d1233\">",
+            nom.replace(['<', '>', '&', '#', '%'], "")
+        ))
+        .unwrap_or_else(|_| accueil::url());
+        self.nouvel_onglet(attente);
+        if let Some(webview) = self.webviews.borrow().last() {
+            self.differes.borrow_mut().insert(webview.id(), url);
+        }
     }
 
     /// Si `url` est une vidéo YouTube et que le lecteur Osmium est activé, la lance dans mpv.
@@ -344,6 +388,10 @@ impl AppState {
         };
         self.actif.set(index);
         self.page_a_peindre.set(true);
+        // Onglet restauré pas encore chargé : on le charge maintenant.
+        if let Some(url) = self.differes.borrow_mut().remove(&cible.id()) {
+            cible.load(url);
+        }
         for webview in webviews.iter() {
             if webview.id() == cible.id() {
                 webview.show();
@@ -371,7 +419,10 @@ impl AppState {
             .webviews
             .borrow()
             .iter()
-            .filter_map(|w| w.url().map(donnees::sans_identifiants))
+            .filter_map(|w| {
+                let differe = self.differes.borrow().get(&w.id()).cloned();
+                differe.or_else(|| w.url()).map(donnees::sans_identifiants)
+            })
             .filter(|u| matches!(u.scheme(), "http" | "https" | "file"))
             .map(|u| u.to_string())
             .collect();
@@ -1102,6 +1153,7 @@ impl ApplicationHandler<WakerEvent> for App {
         if let Some(profil) = &profil {
             let _ = std::fs::create_dir_all(profil);
         }
+        temps("fenêtre et rendu prêts");
         let servo = ServoBuilder::default()
             .opts(Opts {
                 config_dir: profil,
@@ -1110,6 +1162,7 @@ impl ApplicationHandler<WakerEvent> for App {
             .event_loop_waker(Box::new(waker.clone()))
             .build();
         servo.setup_logging();
+        temps("moteur Servo prêt");
 
         let app_state = Rc::new(AppState {
             window,
@@ -1131,6 +1184,7 @@ impl ApplicationHandler<WakerEvent> for App {
             plein_ecran_page: Cell::new(false),
             derniere_video: RefCell::new(None),
             moi: RefCell::new(std::rc::Weak::new()),
+            differes: Default::default(),
             modificateurs: Cell::new(ModifiersState::empty()),
         });
         *app_state.moi.borrow_mut() = Rc::downgrade(&app_state);
@@ -1151,14 +1205,22 @@ impl ApplicationHandler<WakerEvent> for App {
         };
         match session {
             Some((urls, actif)) => {
-                for url in urls {
-                    app_state.nouvel_onglet(url);
+                // Seul l'onglet affiché est chargé tout de suite ; les autres attendent
+                // qu'on clique dessus (page minuscule avec juste le nom du site).
+                let actif = actif.min(urls.len() - 1);
+                for (i, url) in urls.into_iter().enumerate() {
+                    if i == actif {
+                        app_state.nouvel_onglet(url);
+                    } else {
+                        app_state.nouvel_onglet_differe(url);
+                    }
                 }
                 app_state.activer(actif.min(app_state.webviews.borrow().len() - 1));
             }
             None => app_state.nouvel_onglet(premiere_page.clone()),
         }
         app_state.window.request_redraw();
+        temps("onglets créés");
         *self = Self::Running(app_state);
     }
 
@@ -1181,10 +1243,12 @@ impl ApplicationHandler<WakerEvent> for App {
         state.servo.spin_event_loop();
 
         if let WindowEvent::CloseRequested = event {
+            temps("fermeture demandée");
             event_loop.exit();
             return;
         }
         if state.quitter.get() {
+            temps("fermeture (dernier onglet)");
             event_loop.exit();
             return;
         }
