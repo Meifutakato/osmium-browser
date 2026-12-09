@@ -1677,6 +1677,44 @@ const SCRIPT_DIAGNOSTIC: &str = r#"
                 el = el.assignedSlot || el.parentNode;
             }
             console.log('[DIAG] chaîne : ' + chaine.join(' < '));
+            // Premier parent caché (display:none) : pourquoi ? Attributs, style, et règles CSS
+            // qui le visent avec display:none.
+            var cache = null;
+            for (var p = document.querySelector('ytd-section-list-renderer'); p && p.nodeType === 1;
+                 p = p.assignedSlot || p.parentElement || (p.getRootNode && p.getRootNode().host)) {
+                if (getComputedStyle(p).display === 'none') { cache = p; break; }
+            }
+            if (cache) {
+                var attrs = [];
+                for (var i = 0; i < cache.attributes.length; i++)
+                    attrs.push(cache.attributes[i].name + '="' + String(cache.attributes[i].value).substring(0, 40) + '"');
+                var defini = '?';
+                try { defini = cache.matches(':defined') ? 'oui' : 'non'; } catch (e) { defini = 'erreur ' + e; }
+                var regles = [];
+                function fouiller(feuilles, ou) {
+                    for (var f = 0; f < feuilles.length && regles.length < 8; f++) {
+                        var liste;
+                        try { liste = feuilles[f].cssRules; } catch (e) { continue; }
+                        if (!liste) continue;
+                        for (var r = 0; r < liste.length && regles.length < 8; r++) {
+                            var regle = liste[r];
+                            if (!regle.selectorText || !regle.style) continue;
+                            if (regle.style.display !== 'none') continue;
+                            var ok = false;
+                            try { ok = cache.matches(regle.selectorText); } catch (e) { ok = 'sélecteur refusé'; }
+                            if (ok) regles.push(ou + ' « ' + regle.selectorText.substring(0, 150) + ' »' + (ok === true ? '' : ' (' + ok + ')'));
+                        }
+                    }
+                }
+                fouiller(document.styleSheets, 'page');
+                var racine = cache.getRootNode && cache.getRootNode();
+                if (racine && racine !== document && racine.styleSheets) fouiller(racine.styleSheets, 'shadow');
+                if (racine && racine.adoptedStyleSheets) fouiller(racine.adoptedStyleSheets, 'adopté');
+                if (document.adoptedStyleSheets) fouiller(document.adoptedStyleSheets, 'adopté page');
+                console.log('[DIAG] caché : ' + cache.tagName.toLowerCase() + ' | défini=' + defini
+                    + ' | attributs: ' + attrs.join(' ') + ' | style="' + (cache.getAttribute('style') || '') + '"'
+                    + ' | règles display:none : ' + (regles.join(' ; ') || 'aucune trouvée'));
+            }
         } catch (e) { console.log('[DIAG] état impossible : ' + e); }
     }, 10000);
 })();
