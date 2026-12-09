@@ -1211,6 +1211,14 @@ impl ApplicationHandler<WakerEvent> for App {
                 config_dir: profil,
                 ..Default::default()
             })
+            .preferences(servo::Preferences {
+                // IntersectionObserver : désactivé par défaut dans Servo, mais indispensable à
+                // YouTube (les résultats de recherche restaient vides : « throw new TypeError("li") »
+                // quand window.IntersectionObserver n'existe pas) et à beaucoup de sites
+                // (chargement des images et listes au fil du défilement).
+                dom_intersection_observer_enabled: true,
+                ..Default::default()
+            })
             .event_loop_waker(Box::new(waker.clone()))
             .build();
         servo.setup_logging();
