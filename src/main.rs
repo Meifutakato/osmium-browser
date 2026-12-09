@@ -153,6 +153,31 @@ fn main() -> Result<(), Box<dyn Error>> {
 }
 
 
+/// Ajoute un message à console.log (vidé à chaque démarrage, limité à 5 Mo).
+fn journal_console(page: Option<Url>, niveau: &str, message: &str) {
+    use std::io::Write;
+    use std::sync::Once;
+    static VIDER: Once = Once::new();
+    let Some(dossier) = pwa::dossier_donnees() else {
+        return;
+    };
+    let chemin = dossier.join("console.log");
+    VIDER.call_once(|| {
+        let _ = std::fs::write(&chemin, "");
+    });
+    if std::fs::metadata(&chemin).is_ok_and(|m| m.len() > 5_000_000) {
+        return;
+    }
+    let site = page
+        .as_ref()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_default();
+    let message: String = message.chars().take(2000).collect();
+    if let Ok(mut fichier) = std::fs::OpenOptions::new().append(true).create(true).open(&chemin) {
+        let _ = writeln!(fichier, "[{niveau}] {site} : {message}");
+    }
+}
+
 /// Mesure du temps de démarrage et de fermeture, écrite dans
 /// ~/.local/share/osmium-browser/temps.log (pour trouver ce qui est lent).
 fn temps(etape: &str) {
@@ -1031,6 +1056,12 @@ impl servo::WebViewDelegate for AppState {
         let url = requete.url.clone();
         requete.deny();
         self.lancer_telechargement(url, webview.url());
+    }
+
+    /// Messages de la console JavaScript des pages (erreurs comprises), écrits dans
+    /// ~/.local/share/osmium-browser/console.log : sert à trouver pourquoi un site ne marche pas.
+    fn show_console_message(&self, webview: WebView, niveau: servo::ConsoleLogLevel, message: String) {
+        journal_console(webview.url().map(donnees::sans_identifiants), &format!("{niveau:?}"), &message);
     }
 
     /// L'adresse d'un onglet a changé. Attrape les vidéos YouTube arrivées autrement que par
