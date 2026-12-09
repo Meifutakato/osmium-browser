@@ -1660,6 +1660,23 @@ const SCRIPT_DIAGNOSTIC: &str = r#"
             infos.push('customElements=' + (window.customElements ? 'oui' : 'non'));
             infos.push('attachShadow=' + (Element.prototype.attachShadow ? 'oui' : 'non'));
             console.log('[DIAG] état après 10 s : ' + infos.join(' | '));
+            // Chaîne des parents (en suivant les <slot> du Shadow DOM) depuis la liste des
+            // résultats : le premier parent de taille 0 ou caché montre où l'affichage casse.
+            var el = document.querySelector('ytd-section-list-renderer');
+            var chaine = [], garde = 0;
+            while (el && garde++ < 40) {
+                var nom = (el.nodeType === 11) ? '#shadow-root' : el.tagName.toLowerCase()
+                    + (el.id ? '#' + el.id : '') + (el.getAttribute && el.getAttribute('name') ? '[name=' + el.getAttribute('name') + ']' : '');
+                if (el.nodeType === 1) {
+                    var b = el.getBoundingClientRect(), cs = getComputedStyle(el);
+                    nom += '(' + Math.round(b.width) + 'x' + Math.round(b.height) + ' ' + cs.display
+                        + (cs.visibility !== 'visible' ? ' ' + cs.visibility : '') + ')';
+                }
+                chaine.push(nom);
+                if (el.nodeType === 11) { el = el.host; continue; }
+                el = el.assignedSlot || el.parentNode;
+            }
+            console.log('[DIAG] chaîne : ' + chaine.join(' < '));
         } catch (e) { console.log('[DIAG] état impossible : ' + e); }
     }, 10000);
 })();
