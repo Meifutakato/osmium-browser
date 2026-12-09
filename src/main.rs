@@ -1639,6 +1639,29 @@ const SCRIPT_DIAGNOSTIC: &str = r#"
         console.log('[DIAG] promesse rejetée : ' + (r && (r.stack || r.message || String(r))));
     });
     console.log('[DIAG] diagnostic actif sur ' + location.href);
+    // Photo de la page 10 s plus tard : combien d'éléments, et où sont les résultats YouTube.
+    setTimeout(function () {
+        try {
+            var tous = document.querySelectorAll('*').length;
+            var infos = ['éléments=' + tous];
+            ['ytd-app', 'ytd-search', 'ytd-section-list-renderer', 'ytd-item-section-renderer',
+             'ytd-video-renderer', 'ytd-continuation-item-renderer', 'tp-yt-paper-spinner']
+                .forEach(function (nom) {
+                    var l = document.querySelectorAll(nom);
+                    var t = nom + '=' + l.length;
+                    if (l.length) {
+                        var r = l[0].getBoundingClientRect();
+                        t += '(' + Math.round(r.width) + 'x' + Math.round(r.height)
+                            + ' en ' + Math.round(r.left) + ',' + Math.round(r.top)
+                            + ' ' + getComputedStyle(l[0]).display + ')';
+                    }
+                    infos.push(t);
+                });
+            infos.push('customElements=' + (window.customElements ? 'oui' : 'non'));
+            infos.push('attachShadow=' + (Element.prototype.attachShadow ? 'oui' : 'non'));
+            console.log('[DIAG] état après 10 s : ' + infos.join(' | '));
+        } catch (e) { console.log('[DIAG] état impossible : ' + e); }
+    }, 10000);
 })();
 "#;
 
