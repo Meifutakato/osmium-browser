@@ -1003,6 +1003,11 @@ impl servo::WebViewDelegate for AppState {
             if lecteur && webview.url().is_some_and(|u| video::est_youtube(&u)) {
                 webview.evaluate_javascript(video::SCRIPT_YOUTUBE, |_| {});
             }
+            // Mode diagnostic (OSMIUM_DIAG=1) : détaille les erreurs JavaScript de la page
+            // (pile d'appels + extrait du code fautif) dans console.log.
+            if std::env::var_os("OSMIUM_DIAG").is_some() {
+                webview.evaluate_javascript(SCRIPT_DIAGNOSTIC, |_| {});
+            }
             // Nouvelle page : l'ancienne recherche ne vaut plus.
             if self.est_actif(&webview) {
                 if let Ok(mut gui) = self.gui.try_borrow_mut() {
@@ -1595,6 +1600,39 @@ fn script_recherche(texte: &str, arriere: bool) -> String {
 }})({q}, {arriere})"#
     )
 }
+
+/// Diagnostic : pour chaque erreur JavaScript (les 5 premières différentes), écrit la pile
+/// d'appels et 300 caractères du code autour de l'endroit fautif.
+const SCRIPT_DIAGNOSTIC: &str = r#"
+(function () {
+    if (window.__osmiumDiag) return;
+    window.__osmiumDiag = true;
+    var vues = {}, n = 0;
+    function extrait(fichier, ligne, colonne, entete) {
+        fetch(fichier).then(function (r) { return r.text(); }).then(function (texte) {
+            var l = texte.split('\n')[ligne - 1] || '';
+            console.log('[DIAG] ' + entete + ' | code autour de ' + ligne + ':' + colonne + ' => '
+                + l.substring(Math.max(0, colonne - 200), colonne + 100));
+        }).catch(function (e) { console.log('[DIAG] lecture impossible : ' + e); });
+    }
+    window.addEventListener('error', function (ev) {
+        var cle = ev.filename + ':' + ev.lineno + ':' + ev.colno + ':' + ev.message;
+        if (vues[cle] || n >= 5) return;
+        vues[cle] = true; n++;
+        var err = ev.error;
+        var entete = 'message=' + ev.message + ' | type=' + (err && err.constructor && err.constructor.name)
+            + ' | texte=' + (err && (err.message || String(err))) + ' | pile=' + (err && err.stack);
+        console.log('[DIAG] ' + entete);
+        if (ev.filename) extrait(ev.filename, ev.lineno, ev.colno, 'erreur ' + n);
+    }, true);
+    window.addEventListener('unhandledrejection', function (ev) {
+        if (n >= 10) return; n++;
+        var r = ev.reason;
+        console.log('[DIAG] promesse rejetée : ' + (r && (r.stack || r.message || String(r))));
+    });
+    console.log('[DIAG] diagnostic actif sur ' + location.href);
+})();
+"#;
 
 const SCRIPT_FIN_RECHERCHE: &str =
     "window.__osmiumRecherche = null; var s = window.getSelection(); if (s) s.removeAllRanges(); \
