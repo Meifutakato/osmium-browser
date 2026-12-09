@@ -1664,7 +1664,7 @@ const SCRIPT_DIAGNOSTIC: &str = r#"
             // résultats : le premier parent de taille 0 ou caché montre où l'affichage casse.
             var el = document.querySelector('ytd-section-list-renderer');
             var chaine = [], garde = 0;
-            while (el && garde++ < 40) {
+            while (el && (el.nodeType === 1 || el.nodeType === 11) && garde++ < 40) {
                 var nom = (el.nodeType === 11) ? '#shadow-root' : el.tagName.toLowerCase()
                     + (el.id ? '#' + el.id : '') + (el.getAttribute && el.getAttribute('name') ? '[name=' + el.getAttribute('name') + ']' : '');
                 if (el.nodeType === 1) {
