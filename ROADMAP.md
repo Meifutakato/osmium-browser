@@ -104,7 +104,8 @@ Base : Servo `0b15b34c`.
 ### Phase 5 — Osmium Browser+ : correctifs de Servo
 - [x] Authentification HTTP (correctif dans osmium-patches, testé) ; mot de passe retiré de la barre d'adresse, de l'historique et de la session
 - [ ] Vérification Cloudflare (à étudier)
-- [ ] Page de résultats YouTube vide (servo/servo#47963)
+- [x] Page de résultats YouTube vide : IntersectionObserver activé + correctif (bloc resté `hidden`) — fonctionne le 10 déc. 2026
+- [ ] Icônes YouTube en ronds gris, menu de gauche absent
 - [ ] Icônes en carrés noirs (Wikipédia)
 - [ ] Media Source Extensions (servo/servo#22416) — projet de fond, lecture des vidéos YouTube dans la page
 
