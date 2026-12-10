@@ -19,6 +19,7 @@ mod keyutils;
 mod pwa;
 mod telechargement;
 mod video;
+mod correctifs;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -999,6 +1000,9 @@ impl servo::WebViewDelegate for AppState {
                     page.load(accueil::url());
                 }
             });
+            if webview.url().is_some_and(|u| video::est_youtube(&u)) {
+                webview.evaluate_javascript(correctifs::SCRIPT_YOUTUBE, |_| {});
+            }
             let lecteur = self.donnees.try_borrow().map(|d| d.lecteur_video).unwrap_or(true);
             if lecteur && webview.url().is_some_and(|u| video::est_youtube(&u)) {
                 webview.evaluate_javascript(video::SCRIPT_YOUTUBE, |_| {});
