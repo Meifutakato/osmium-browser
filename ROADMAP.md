@@ -124,3 +124,15 @@ Base : Servo `0b15b34c`.
 - 2026-12-01 — Favoris et historique.
 - 2026-12-01 — Installation des PWA (phase 3).
 - 2026-12-05 — Phase 4 : paquet Arch, dépôt pacman osmium, intégration OsmiumOS et ISO.
+
+## Diffusion sur toutes les distributions (décidé le 10 déc. 2026)
+
+Ordre :
+1. Finir les vérifications (YouTube, sites courants).
+2. Confort : toutes les langues (choix automatique selon le système), premier lancement guidé
+   (moteur de recherche, import des favoris Firefox / Chrome, navigateur par défaut), mode de
+   secours graphique, test sous X11, page « ce qui ne marche pas encore ».
+3. Publier : AppImage + dépôt Flatpak à nous (GitHub), puis .deb / .rpm.
+4. Flathub plus tard : manifeste écrit à la main par Meifutakato, aide de l'IA déclarée
+   (règle Flathub d'octobre 2026).
+5. À la fin : mises à jour d'Osmium Browser prises en charge par Osmium Store.
