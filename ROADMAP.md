@@ -135,4 +135,5 @@ Ordre :
 3. Publier : AppImage + dépôt Flatpak à nous (GitHub), puis .deb / .rpm.
 4. Flathub plus tard : manifeste écrit à la main par Meifutakato, aide de l'IA déclarée
    (règle Flathub d'octobre 2026).
-5. À la fin : mises à jour d'Osmium Browser prises en charge par Osmium Store.
+5. ✅ (24 déc. 2026, avancé) Mises à jour d'Osmium Browser par Osmium Store : section « Applis OsmiumOS »
+   de Mes applis, installation par le service osmium-maj (commande « paquet »), aussi la nuit.
