@@ -72,6 +72,14 @@ pub enum Commande {
     BasculerApplications,
     OuvrirApplication(AppInstallee),
     DesinstallerApplication(String),
+    /// Premier lancement guidé : importer les favoris d'un autre navigateur.
+    ImporterFavoris(usize, crate::importer::Source),
+    /// Faire d'Osmium Browser le navigateur par défaut du système.
+    DefinirParDefaut,
+    /// Premier lancement guidé terminé (ou passé).
+    TerminerBienvenue,
+    /// Paramètres › « Revoir le premier lancement ».
+    RevoirBienvenue,
     /// Zoom de la page (Ctrl + / Ctrl − / Ctrl 0).
     ZoomPlus,
     ZoomMoins,
@@ -139,6 +147,190 @@ pub struct Gui {
     pub recherche: Option<Recherche>,
     /// Plein écran : barres cachées.
     pub plein_ecran: bool,
+    /// Premier lancement guidé, s'il est affiché.
+    pub bienvenue: Option<Bienvenue>,
+}
+
+/// Premier lancement guidé : langue, moteur de recherche, favoris, navigateur par défaut.
+pub struct Bienvenue {
+    etape: usize,
+    /// Autres navigateurs trouvés, et le résultat de leur import.
+    sources: Vec<(crate::importer::Source, Option<String>)>,
+    /// Osmium Browser est déjà le navigateur par défaut.
+    pub par_defaut: bool,
+    /// Résultat du bouton « Utiliser par défaut ».
+    pub message_defaut: Option<String>,
+}
+
+const ETAPES_BIENVENUE: usize = 4;
+
+impl Bienvenue {
+    pub fn nouveau() -> Self {
+        Self {
+            etape: 0,
+            sources: crate::importer::sources().into_iter().map(|s| (s, None)).collect(),
+            par_defaut: est_navigateur_par_defaut(),
+            message_defaut: None,
+        }
+    }
+
+    pub fn resultat_import(&mut self, i: usize, texte: String) {
+        if let Some((_, r)) = self.sources.get_mut(i) {
+            *r = Some(texte);
+        }
+    }
+}
+
+/// Le système ouvre-t-il déjà les liens avec Osmium Browser ?
+pub fn est_navigateur_par_defaut() -> bool {
+    std::process::Command::new("xdg-settings")
+        .args(["get", "default-web-browser"])
+        .stderr(std::process::Stdio::null())
+        .output()
+        .is_ok_and(|s| String::from_utf8_lossy(&s.stdout).trim().starts_with("osmium-browser"))
+}
+
+/// Liste des langues (Paramètres et premier lancement).
+fn choix_langue(ui: &mut egui::Ui, donnees: &Donnees, commandes: &mut Vec<Commande>, id: &str) {
+    let auto = tr("Automatique (langue du système)");
+    let nom_choisi = match donnees.langue.as_deref() {
+        None => auto.clone(),
+        Some(code) => crate::langue::LANGUES
+            .iter()
+            .find(|(c, _)| *c == code)
+            .map_or(code.to_string(), |(_, n)| n.to_string()),
+    };
+    egui::ComboBox::from_id_salt(id)
+        .selected_text(nom_choisi)
+        .width(260.0)
+        .show_ui(ui, |ui| {
+            if ui.selectable_label(donnees.langue.is_none(), &auto).clicked()
+                && donnees.langue.is_some()
+            {
+                commandes.push(Commande::ChangerLangue(None));
+            }
+            for (code, nom) in crate::langue::LANGUES {
+                let choisi = donnees.langue.as_deref() == Some(*code);
+                if ui.selectable_label(choisi, *nom).clicked() && !choisi {
+                    commandes.push(Commande::ChangerLangue(Some(code.to_string())));
+                }
+            }
+        });
+}
+
+/// Choix du moteur de recherche (Paramètres et premier lancement).
+fn choix_moteur(ui: &mut egui::Ui, donnees: &Donnees, commandes: &mut Vec<Commande>) {
+    for (id, nom, _, _) in crate::donnees::MOTEURS {
+        if ui.radio(donnees.moteur == *id, tr(nom)).clicked() && donnees.moteur != *id {
+            commandes.push(Commande::ChangerMoteur(id.to_string()));
+        }
+    }
+}
+
+/// Fenêtre du premier lancement guidé.
+fn afficher_bienvenue(
+    ctx: &egui::Context,
+    b: &mut Bienvenue,
+    donnees: &Donnees,
+    commandes: &mut Vec<Commande>,
+) {
+    let doux = |t: String| egui::RichText::new(t).color(OSMIUM_TEXTE_DOUX);
+    egui::Window::new(tr("Bienvenue"))
+        .id(egui::Id::new("bienvenue"))
+        .title_bar(false)
+        .collapsible(false)
+        .resizable(false)
+        .fixed_size(Vec2::new(460.0, 300.0))
+        .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+        .show(ctx, |ui| {
+            ui.label(doux(crate::langue::trf(
+                "Étape {n} sur {total}",
+                &[("n", &(b.etape + 1).to_string()), ("total", &ETAPES_BIENVENUE.to_string())],
+            )));
+            ui.add_space(4.0);
+            match b.etape {
+                0 => {
+                    ui.heading(tr("Bienvenue dans Osmium Browser"));
+                    ui.add_space(6.0);
+                    ui.label(tr("Un navigateur rapide et respectueux de ta vie privée, basé sur le moteur européen Servo. Quelques réglages et c'est parti."));
+                    ui.add_space(14.0);
+                    ui.label(egui::RichText::new(tr("Langue")).strong());
+                    choix_langue(ui, donnees, commandes, "langue_bienvenue");
+                }
+                1 => {
+                    ui.heading(tr("Moteur de recherche"));
+                    ui.add_space(6.0);
+                    ui.label(tr("Il sert quand tu tapes autre chose qu'une adresse dans la barre du haut."));
+                    ui.add_space(10.0);
+                    choix_moteur(ui, donnees, commandes);
+                }
+                2 => {
+                    ui.heading(tr("Importer tes favoris"));
+                    ui.add_space(6.0);
+                    if b.sources.is_empty() {
+                        ui.label(tr("Aucun autre navigateur trouvé : rien à importer."));
+                    } else {
+                        ui.label(tr("Récupère les favoris d'un autre navigateur installé :"));
+                        ui.add_space(8.0);
+                        egui::ScrollArea::vertical().max_height(150.0).show(ui, |ui| {
+                            for (i, (source, resultat)) in b.sources.iter().enumerate() {
+                                ui.horizontal(|ui| {
+                                    ui.label(egui::RichText::new(&source.nom).strong());
+                                    match resultat {
+                                        Some(r) => {
+                                            ui.label(doux(r.clone()));
+                                        }
+                                        None => {
+                                            if ui.button(tr("Importer")).clicked() {
+                                                commandes.push(Commande::ImporterFavoris(i, source.clone()));
+                                            }
+                                        }
+                                    }
+                                });
+                            }
+                        });
+                        ui.label(egui::RichText::new(tr("Firefox : ce sont les favoris de sa dernière sauvegarde automatique (faite chaque jour).")).small().color(OSMIUM_TEXTE_DOUX));
+                    }
+                }
+                _ => {
+                    ui.heading(tr("Navigateur par défaut"));
+                    ui.add_space(6.0);
+                    ui.label(tr("Les liens ouverts depuis tes autres applications s'ouvriront dans Osmium Browser."));
+                    ui.add_space(10.0);
+                    if b.par_defaut {
+                        ui.label(egui::RichText::new(tr("✓ Osmium Browser est ton navigateur par défaut.")).strong());
+                    } else if ui.button(tr("Utiliser Osmium Browser par défaut")).clicked() {
+                        commandes.push(Commande::DefinirParDefaut);
+                    }
+                    if let Some(m) = &b.message_defaut {
+                        ui.label(doux(m.clone()));
+                    }
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new(tr("Tu pourras changer tous ces choix dans ⚙ Paramètres.")).small().color(OSMIUM_TEXTE_DOUX));
+                }
+            }
+            ui.add_space((ui.available_height() - 30.0).max(0.0));
+            ui.separator();
+            ui.horizontal(|ui| {
+                let derniere = b.etape + 1 == ETAPES_BIENVENUE;
+                if !derniere && ui.button(tr("Passer")).clicked() {
+                    commandes.push(Commande::TerminerBienvenue);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let suivant = if derniere { tr("C'est parti") } else { tr("Suivant") };
+                    if ui.button(egui::RichText::new(suivant).strong()).clicked() {
+                        if derniere {
+                            commandes.push(Commande::TerminerBienvenue);
+                        } else {
+                            b.etape += 1;
+                        }
+                    }
+                    if b.etape > 0 && ui.button(tr("Précédent")).clicked() {
+                        b.etape -= 1;
+                    }
+                });
+            });
+        });
 }
 
 /// Barre de recherche dans la page.
@@ -188,6 +380,7 @@ impl Gui {
             synchro_desactivee: false,
             recherche: None,
             plein_ecran: false,
+            bienvenue: None,
             context,
             hauteur_barre: 0.0,
             adresse: adresse_initiale.to_string(),
@@ -342,6 +535,7 @@ impl Gui {
             synchro_desactivee: _,
             recherche,
             plein_ecran,
+            bienvenue,
         } = self;
 
         context.run(window, |ctx| {
@@ -740,30 +934,7 @@ impl Gui {
                         )
                         .show(&ctx.ctx().clone(), |ui| {
                             ui.label(egui::RichText::new(tr("Langue")).strong());
-                            let auto = tr("Automatique (langue du système)");
-                            let nom_choisi = match donnees.langue.as_deref() {
-                                None => auto.clone(),
-                                Some(code) => crate::langue::LANGUES
-                                    .iter()
-                                    .find(|(c, _)| *c == code)
-                                    .map_or(code.to_string(), |(_, n)| n.to_string()),
-                            };
-                            egui::ComboBox::from_id_salt("langue")
-                                .selected_text(nom_choisi)
-                                .width(260.0)
-                                .show_ui(ui, |ui| {
-                                    if ui.selectable_label(donnees.langue.is_none(), &auto).clicked()
-                                        && donnees.langue.is_some()
-                                    {
-                                        commandes.push(Commande::ChangerLangue(None));
-                                    }
-                                    for (code, nom) in crate::langue::LANGUES {
-                                        let choisi = donnees.langue.as_deref() == Some(*code);
-                                        if ui.selectable_label(choisi, *nom).clicked() && !choisi {
-                                            commandes.push(Commande::ChangerLangue(Some(code.to_string())));
-                                        }
-                                    }
-                                });
+                            choix_langue(ui, donnees, &mut commandes, "langue");
                             ui.label(
                                 egui::RichText::new(tr("Les sites web suivront ce choix au prochain démarrage."))
                                     .small()
@@ -771,13 +942,7 @@ impl Gui {
                             );
                             ui.add_space(12.0);
                             ui.label(egui::RichText::new(tr("Moteur de recherche")).strong());
-                            for (id, nom, _, _) in crate::donnees::MOTEURS {
-                                if ui.radio(donnees.moteur == *id, tr(nom)).clicked()
-                                    && donnees.moteur != *id
-                                {
-                                    commandes.push(Commande::ChangerMoteur(id.to_string()));
-                                }
-                            }
+                            choix_moteur(ui, donnees, &mut commandes);
                             ui.add_space(12.0);
                             ui.label(egui::RichText::new(tr("Vidéos YouTube")).strong());
                             let mut lecteur = donnees.lecteur_video;
@@ -810,6 +975,10 @@ impl Gui {
                                 .small()
                                 .color(OSMIUM_TEXTE_DOUX),
                             );
+                            ui.add_space(8.0);
+                            if ui.button(tr("Revoir le premier lancement")).clicked() {
+                                commandes.push(Commande::RevoirBienvenue);
+                            }
                             ui.add_space(12.0);
                             ui.label(
                                 egui::RichText::new(format!(
@@ -829,6 +998,11 @@ impl Gui {
                     if !ouvert {
                         *parametres_ouvert = false;
                     }
+                }
+
+                // Premier lancement guidé
+                if let Some(b) = bienvenue.as_mut() {
+                    afficher_bienvenue(&ctx.ctx().clone(), b, donnees, &mut commandes);
                 }
 
                 // Fenêtre des applications installées

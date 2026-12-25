@@ -133,6 +133,10 @@ Ordre :
 2. Confort : toutes les langues (choix automatique selon le système), premier lancement guidé
    (moteur de recherche, import des favoris Firefox / Chrome, navigateur par défaut), mode de
    secours graphique, test sous X11, page « ce qui ne marche pas encore ».
+   - ✅ (25 déc. 2026) Toutes les langues : 14 langues (arabe, hébreu, persan plus tard : écriture de droite à gauche).
+   - ✅ (25 déc. 2026, à tester) Premier lancement guidé : langue, moteur, import des favoris
+     (Chromium, Chrome, Brave, Vivaldi, Edge, Opera, Firefox, LibreWolf, Floorp, Zen ; aussi en Flatpak),
+     navigateur par défaut (xdg-settings + xdg-mime). Paramètres › « Revoir le premier lancement ».
 3. Publier : AppImage + dépôt Flatpak à nous (GitHub), puis .deb / .rpm.
 4. Flathub plus tard : manifeste écrit à la main par Meifutakato, aide de l'IA déclarée
    (règle Flathub d'octobre 2026).

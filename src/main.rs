@@ -21,6 +21,7 @@ mod pwa;
 mod telechargement;
 mod video;
 mod correctifs;
+mod importer;
 
 use crate::langue::{tr, trf};
 use std::cell::{Cell, RefCell};
@@ -631,6 +632,50 @@ impl AppState {
             }
             Commande::FocusAdresse => {
                 self.gui.borrow_mut().demander_focus_adresse();
+                self.window.request_redraw();
+                return;
+            }
+            Commande::ImporterFavoris(i, source) => {
+                let resultat = match importer::lire(&source) {
+                    Ok(favoris) => {
+                        let mut donnees = self.donnees.borrow_mut();
+                        let n = donnees.ajouter_favoris(favoris);
+                        donnees.sauvegarder();
+                        accueil::generer(&donnees);
+                        trf("✓ {n} favoris ajoutés", &[("n", &n.to_string())])
+                    }
+                    Err(erreur) => trf("Import impossible : {erreur}", &[("erreur", &erreur)]),
+                };
+                if let Some(b) = self.gui.borrow_mut().bienvenue.as_mut() {
+                    b.resultat_import(i, resultat);
+                }
+                self.window.request_redraw();
+                return;
+            }
+            Commande::DefinirParDefaut => {
+                let ok = definir_par_defaut();
+                if let Some(b) = self.gui.borrow_mut().bienvenue.as_mut() {
+                    b.par_defaut = ok && gui::est_navigateur_par_defaut();
+                    b.message_defaut = (!b.par_defaut).then(|| {
+                        tr("Le système n'a pas accepté : choisis Osmium Browser dans ses réglages d'applications par défaut.")
+                    });
+                }
+                self.window.request_redraw();
+                return;
+            }
+            Commande::TerminerBienvenue => {
+                self.gui.borrow_mut().bienvenue = None;
+                let mut donnees = self.donnees.borrow_mut();
+                donnees.accueil_fait = true;
+                donnees.sauvegarder();
+                self.window.request_redraw();
+                return;
+            }
+            Commande::RevoirBienvenue => {
+                let mut gui = self.gui.borrow_mut();
+                gui.basculer_parametres();
+                gui.bienvenue = Some(gui::Bienvenue::nouveau());
+                drop(gui);
                 self.window.request_redraw();
                 return;
             }
@@ -1276,6 +1321,10 @@ impl ApplicationHandler<WakerEvent> for App {
         *app_state.moi.borrow_mut() = Rc::downgrade(&app_state);
 
         accueil::generer(&app_state.donnees.borrow());
+        // Tout premier lancement : réglages guidés (pas dans les fenêtres d'applications web)
+        if app.is_none() && !app_state.donnees.borrow().accueil_fait {
+            app_state.gui.borrow_mut().bienvenue = Some(gui::Bienvenue::nouveau());
+        }
 
         choisir_moteur(&app_state.donnees.borrow().moteur);
         let session = if *restaurer && app_state.donnees.borrow().restaurer_onglets {
@@ -1551,6 +1600,27 @@ impl EventLoopWaker for Waker {
             warn!(?error, "Impossible de réveiller la boucle d'événements");
         }
     }
+}
+
+/// Fait d'Osmium Browser le navigateur par défaut (liens http/https et pages HTML).
+fn definir_par_defaut() -> bool {
+    const FICHIER: &str = "osmium-browser.desktop";
+    let mut ok = std::process::Command::new("xdg-settings")
+        .args(["set", "default-web-browser", FICHIER])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    // Certains bureaux (Hyprland…) ne lisent que la table des types : on la remplit aussi.
+    for genre in ["x-scheme-handler/http", "x-scheme-handler/https", "text/html", "application/xhtml+xml"] {
+        ok |= std::process::Command::new("xdg-mime")
+            .args(["default", FICHIER, genre])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+    }
+    ok
 }
 
 #[cfg(test)]

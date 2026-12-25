@@ -54,6 +54,10 @@ pub struct Donnees {
     /// Langue de l'interface choisie dans les Paramètres (None : celle du système).
     #[serde(default)]
     pub langue: Option<String>,
+    /// Premier lancement guidé déjà vu. Absent d'un fichier existant : vrai (on ne
+    /// le montre pas aux personnes qui utilisent déjà le navigateur) ; sans fichier : faux.
+    #[serde(default = "vrai")]
+    pub accueil_fait: bool,
 }
 
 impl Default for Donnees {
@@ -67,6 +71,7 @@ impl Default for Donnees {
             restaurer_onglets: true,
             lecteur_video: true,
             langue: None,
+            accueil_fait: false,
         }
     }
 }
@@ -220,6 +225,18 @@ impl Donnees {
                 .unwrap_or_else(|| url.clone());
             self.favoris.push(Favori { url, titre });
         }
+    }
+
+    /// Ajoute des favoris importés (titre, adresse) ; rend le nombre de nouveaux.
+    pub fn ajouter_favoris(&mut self, favoris: Vec<(String, String)>) -> usize {
+        let mut ajoutes = 0;
+        for (titre, url) in favoris {
+            if !self.est_favori(&url) {
+                self.favoris.push(Favori { url, titre });
+                ajoutes += 1;
+            }
+        }
+        ajoutes
     }
 
     pub fn supprimer_favori(&mut self, url: &str) {
