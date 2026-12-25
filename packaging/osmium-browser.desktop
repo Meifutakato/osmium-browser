@@ -10,3 +10,9 @@ Categories=Network;WebBrowser;
 MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
 StartupWMClass=osmium-browser
 Keywords=web;internet;navigateur;servo;
+Actions=secours;
+
+[Desktop Action secours]
+Name=Osmium Browser (mode de secours graphique)
+Name[en]=Osmium Browser (safe graphics mode)
+Exec=osmium-browser --secours

@@ -80,6 +80,10 @@ pub enum Commande {
     TerminerBienvenue,
     /// Paramètres › « Revoir le premier lancement ».
     RevoirBienvenue,
+    /// Mode de secours graphique aux prochains lancements.
+    ChangerSecours(bool),
+    /// Paramètres › « Ce qui ne marche pas encore ».
+    OuvrirLimites,
     /// Zoom de la page (Ctrl + / Ctrl − / Ctrl 0).
     ZoomPlus,
     ZoomMoins,
@@ -975,10 +979,33 @@ impl Gui {
                                 .small()
                                 .color(OSMIUM_TEXTE_DOUX),
                             );
-                            ui.add_space(8.0);
-                            if ui.button(tr("Revoir le premier lancement")).clicked() {
-                                commandes.push(Commande::RevoirBienvenue);
+                            ui.add_space(12.0);
+                            ui.label(egui::RichText::new(tr("Affichage")).strong());
+                            let mut secours = crate::secours::enregistre();
+                            if ui
+                                .checkbox(&mut secours, tr("Mode de secours graphique (sans la carte graphique)"))
+                                .changed()
+                            {
+                                commandes.push(Commande::ChangerSecours(secours));
                             }
+                            ui.label(
+                                egui::RichText::new(if crate::secours::actif() {
+                                    tr("Actif en ce moment. Plus lent : à garder seulement si le navigateur plante sans lui. Pris en compte au prochain démarrage.")
+                                } else {
+                                    tr("À cocher seulement si le navigateur plante ou s'affiche mal. Pris en compte au prochain démarrage.")
+                                })
+                                .small()
+                                .color(OSMIUM_TEXTE_DOUX),
+                            );
+                            ui.add_space(8.0);
+                            ui.horizontal(|ui| {
+                                if ui.button(tr("Revoir le premier lancement")).clicked() {
+                                    commandes.push(Commande::RevoirBienvenue);
+                                }
+                                if ui.button(tr("Ce qui ne marche pas encore")).clicked() {
+                                    commandes.push(Commande::OuvrirLimites);
+                                }
+                            });
                             ui.add_space(12.0);
                             ui.label(
                                 egui::RichText::new(format!(

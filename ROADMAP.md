@@ -137,6 +137,11 @@ Ordre :
    - ✅ (25 déc. 2026, à tester) Premier lancement guidé : langue, moteur, import des favoris
      (Chromium, Chrome, Brave, Vivaldi, Edge, Opera, Firefox, LibreWolf, Floorp, Zen ; aussi en Flatpak),
      navigateur par défaut (xdg-settings + xdg-mime). Paramètres › « Revoir le premier lancement ».
+   - ✅ (25 déc. 2026, à tester) Mode de secours graphique : s'active tout seul si le démarrage
+     précédent a planté (affichage par le processeur, Mesa llvmpipe), case dans les Paramètres,
+     `osmium-browser --secours` et entrée « mode de secours » dans le menu des applications.
+   - ✅ (25 déc. 2026, à tester) Page « Ce qui ne marche pas encore » (Paramètres), traduite.
+   - ⬜ Test sous X11 (le code est prêt : `WAYLAND_DISPLAY= osmium-browser` pour essayer sous XWayland).
 3. Publier : AppImage + dépôt Flatpak à nous (GitHub), puis .deb / .rpm.
 4. Flathub plus tard : manifeste écrit à la main par Meifutakato, aide de l'IA déclarée
    (règle Flathub d'octobre 2026).

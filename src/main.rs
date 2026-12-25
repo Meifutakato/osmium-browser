@@ -22,6 +22,8 @@ mod telechargement;
 mod video;
 mod correctifs;
 mod importer;
+mod limites;
+mod secours;
 
 use crate::langue::{tr, trf};
 use std::cell::{Cell, RefCell};
@@ -113,8 +115,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut adresse: Option<String> = None;
     let mut app_id: Option<String> = None;
     let mut mode_app = false;
+    let mut force_secours = false;
     while let Some(argument) = arguments.next() {
         match argument.as_str() {
+            // Mode de secours graphique pour ce lancement (raccourci du menu d'applications)
+            "--secours" => force_secours = true,
             "--app" => {
                 mode_app = true;
                 adresse = arguments.next();
@@ -130,6 +135,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .map(|texte| adresse_depuis_saisie(&texte))
         .unwrap_or_else(|| accueil::url());
     let app = mode_app.then(|| app_id.unwrap_or_else(|| "sans-nom".to_string()));
+    // Avant toute création de fenêtre ou de fil d'exécution (variables d'environnement de Mesa)
+    secours::preparer(force_secours, app.as_deref().unwrap_or("navigateur"));
 
     let event_loop = EventLoop::with_user_event()
         .build()
@@ -151,6 +158,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // plusieurs centaines de Mo, et la fenêtre restait affichée de longues secondes.
     // Tout ce qui compte (favoris, historique, session) est déjà enregistré à ce stade.
     // L'application n'est pas détruite : c'est justement ce nettoyage qui plante.
+    secours::demarrage_reussi();
     std::mem::forget(app);
     unsafe extern "C" {
         fn _exit(code: std::ffi::c_int) -> !;
@@ -668,6 +676,19 @@ impl AppState {
                 let mut donnees = self.donnees.borrow_mut();
                 donnees.accueil_fait = true;
                 donnees.sauvegarder();
+                self.window.request_redraw();
+                return;
+            }
+            Commande::ChangerSecours(oui) => {
+                secours::enregistrer(oui);
+                self.window.request_redraw();
+                return;
+            }
+            Commande::OuvrirLimites => {
+                if let Some(url) = limites::generer() {
+                    self.nouvel_onglet(url);
+                }
+                self.gui.borrow_mut().basculer_parametres();
                 self.window.request_redraw();
                 return;
             }
@@ -1321,6 +1342,9 @@ impl ApplicationHandler<WakerEvent> for App {
         *app_state.moi.borrow_mut() = Rc::downgrade(&app_state);
 
         accueil::generer(&app_state.donnees.borrow());
+        if let Some(message) = secours::message() {
+            app_state.gui.borrow_mut().afficher_message(message);
+        }
         // Tout premier lancement : réglages guidés (pas dans les fenêtres d'applications web)
         if app.is_none() && !app_state.donnees.borrow().accueil_fait {
             app_state.gui.borrow_mut().bienvenue = Some(gui::Bienvenue::nouveau());
@@ -1446,6 +1470,7 @@ impl ApplicationHandler<WakerEvent> for App {
                         }
                     }
                     gui.paint(&state.window);
+                    secours::image_dessinee();
                     commandes
                 };
                 for commande in commandes {
