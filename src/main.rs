@@ -16,11 +16,13 @@ mod donnees;
 mod erreur;
 mod gui;
 mod keyutils;
+mod langue;
 mod pwa;
 mod telechargement;
 mod video;
 mod correctifs;
 
+use crate::langue::{tr, trf};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::error::Error;
@@ -98,6 +100,8 @@ fn installer_journal_plantages() {
 fn main() -> Result<(), Box<dyn Error>> {
     installer_journal_plantages();
     temps("démarrage du programme");
+    // Langue de l'interface (Paramètres, sinon celle du système), avant tout texte affiché
+    langue::choisir(Donnees::charger().langue.as_deref());
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .expect("Impossible d'installer le fournisseur de cryptographie");
@@ -345,7 +349,7 @@ impl AppState {
 
     /// Onglet restauré sans charger la page : une page vide titrée avec le nom du site.
     fn nouvel_onglet_differe(self: &Rc<Self>, url: Url) {
-        let nom = url.host_str().unwrap_or("Onglet").trim_start_matches("www.").to_string();
+        let nom = url.host_str().unwrap_or("-").trim_start_matches("www.").to_string();
         let attente = Url::parse(&format!(
             "data:text/html;charset=utf-8,<title>{}</title><body style=\"background:%230d1233\">",
             nom.replace(['<', '>', '&', '#', '%'], "")
@@ -563,6 +567,17 @@ impl AppState {
                 self.window.request_redraw();
                 return;
             }
+            Commande::ChangerLangue(code) => {
+                langue::choisir(code.as_deref());
+                let mut donnees = self.donnees.borrow_mut();
+                donnees.langue = code;
+                donnees.sauvegarder();
+                accueil::generer(&donnees);
+                drop(donnees);
+                self.gui.borrow().appliquer_police();
+                self.window.request_redraw();
+                return;
+            }
             Commande::ChangerLecteurVideo(oui) => {
                 let mut donnees = self.donnees.borrow_mut();
                 donnees.lecteur_video = oui;
@@ -592,8 +607,8 @@ impl AppState {
             }
             Commande::DesinstallerApplication(id) => {
                 let message = match pwa::desinstaller(&id) {
-                    Ok(()) => "Application désinstallée.".to_string(),
-                    Err(erreur) => format!("Désinstallation impossible : {erreur}"),
+                    Ok(()) => tr("Application désinstallée."),
+                    Err(erreur) => trf("Désinstallation impossible : {erreur}", &[("erreur", &erreur.to_string())]),
                 };
                 let mut gui = self.gui.borrow_mut();
                 gui.applications = pwa::lister();
@@ -713,7 +728,7 @@ impl AppState {
                 webview.set_page_zoom(nouveau);
                 self.gui
                     .borrow_mut()
-                    .afficher_message(format!("Zoom : {} %", (nouveau * 100.0).round()));
+                    .afficher_message(trf("Zoom : {pourcent} %", &[("pourcent", &(nouveau * 100.0).round().to_string())]));
                 self.window.request_redraw();
                 return;
             }
@@ -734,7 +749,7 @@ impl AppState {
     /// Télécharge un fichier dans un thread, avec un message au début et à la fin.
     fn lancer_telechargement(&self, url: Url, page: Option<Url>) {
         if let Ok(mut gui) = self.gui.try_borrow_mut() {
-            gui.afficher_message("Téléchargement en cours… (Ctrl+J : dossier Téléchargements)".to_string());
+            gui.afficher_message(tr("Téléchargement en cours… (Ctrl+J : dossier Téléchargements)"));
         }
         self.window.request_redraw();
         let messages = self.messages.clone();
@@ -748,12 +763,12 @@ impl AppState {
                         .unwrap_or_default();
                     let _ = std::process::Command::new("notify-send")
                         .args(["-a", "Osmium Browser", "-i", "osmium-browser"])
-                        .arg("Téléchargement terminé")
+                        .arg(tr("Téléchargement terminé"))
                         .arg(&nom)
                         .spawn();
-                    format!("Téléchargé : « {nom} » (dossier Téléchargements, Ctrl+J)")
+                    trf("Téléchargé : « {nom} » (dossier Téléchargements, Ctrl+J)", &[("nom", &nom)])
                 }
-                Err(erreur) => format!("Téléchargement impossible : {erreur}"),
+                Err(erreur) => trf("Téléchargement impossible : {erreur}", &[("erreur", &erreur.to_string())]),
             };
             if let Ok(mut messages) = messages.lock() {
                 messages.push(message);
@@ -775,16 +790,16 @@ impl AppState {
         };
         self.gui
             .borrow_mut()
-            .afficher_message("Installation de l'application…".to_string());
+            .afficher_message(tr("Installation de l'application…"));
         self.window.request_redraw();
         let messages = self.messages.clone();
         let waker = self.waker.clone();
         std::thread::spawn(move || {
             let message = match pwa::installer(&manifeste, &page) {
                 Ok(nom) => {
-                    format!("« {nom} » est installée : elle est dans le menu des applications.")
+                    trf("« {nom} » est installée : elle est dans le menu des applications.", &[("nom", &nom)])
                 }
-                Err(erreur) => format!("Installation impossible : {erreur}"),
+                Err(erreur) => trf("Installation impossible : {erreur}", &[("erreur", &erreur.to_string())]),
             };
             if let Ok(mut messages) = messages.lock() {
                 messages.push(message);
@@ -1210,6 +1225,7 @@ impl ApplicationHandler<WakerEvent> for App {
             let _ = std::fs::create_dir_all(profil);
         }
         temps("fenêtre et rendu prêts");
+        let donnees = Donnees::charger();
         let servo = ServoBuilder::default()
             .opts(Opts {
                 config_dir: profil,
@@ -1221,6 +1237,12 @@ impl ApplicationHandler<WakerEvent> for App {
                 // quand window.IntersectionObserver n'existe pas) et à beaucoup de sites
                 // (chargement des images et listes au fil du défilement).
                 dom_intersection_observer_enabled: true,
+                // Langue demandée aux sites : celle choisie dans les Paramètres (sinon celle du système)
+                intl_locale_override: donnees
+                    .langue
+                    .as_deref()
+                    .map(langue::pour_les_sites)
+                    .unwrap_or_default(),
                 ..Default::default()
             })
             .event_loop_waker(Box::new(waker.clone()))
@@ -1237,7 +1259,7 @@ impl ApplicationHandler<WakerEvent> for App {
             webviews: Default::default(),
             actif: Cell::new(0),
             quitter: Cell::new(false),
-            donnees: RefCell::new(Donnees::charger()),
+            donnees: RefCell::new(donnees),
             mode_app: app.is_some(),
             manifestes: Default::default(),
             dialogues: Default::default(),

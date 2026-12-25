@@ -4,6 +4,7 @@
 //! Extensions »). En attendant, un clic sur une vidéo l'ouvre dans mpv, le lecteur
 //! d'OsmiumOS : HD, fluide, léger en mémoire.
 
+use crate::langue::{tr, trf};
 use std::process::Command;
 
 use url::Url;
@@ -72,9 +73,9 @@ pub fn lire(url: &Url) -> String {
         .filter(|p| !present(p))
         .collect();
     if !manquants.is_empty() {
-        return format!(
-            "Lecteur Osmium : il manque {}. Installe-les avec : sudo pacman -S mpv yt-dlp",
-            manquants.join(" et ")
+        return trf(
+            "Lecteur Osmium : il manque {programmes}. Installe-les avec : sudo pacman -S mpv yt-dlp",
+            &[("programmes", &manquants.join(" + "))],
         );
     }
     let url = adresse_propre(url);
@@ -89,8 +90,8 @@ pub fn lire(url: &Url) -> String {
         .arg(url.as_str())
         .spawn();
     match lancement {
-        Ok(_) => "Vidéo ouverte dans le lecteur Osmium (mpv)…".to_string(),
-        Err(erreur) => format!("Lecteur Osmium : impossible de lancer mpv ({erreur})"),
+        Ok(_) => tr("Vidéo ouverte dans le lecteur Osmium (mpv)…"),
+        Err(erreur) => trf("Lecteur Osmium : impossible de lancer mpv ({erreur})", &[("erreur", &erreur.to_string())]),
     }
 }
 

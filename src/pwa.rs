@@ -10,6 +10,7 @@
 //! 3. Le raccourci lance `osmium-browser --app <adresse> --app-id <id>` : une fenêtre
 //!    sans onglets ni barre d'adresse, avec son propre profil.
 
+use crate::langue::{tr, trf};
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Read;
@@ -46,13 +47,13 @@ fn telecharger(url: &Url) -> Result<Vec<u8>, String> {
         .get(url.as_str())
         .set("User-Agent", "OsmiumBrowser")
         .call()
-        .map_err(|e| format!("téléchargement de {url} impossible : {e}"))?;
+        .map_err(|e| trf("téléchargement de {url} impossible : {erreur}", &[("url", url.as_str()), ("erreur", &e.to_string())]))?;
     let mut octets = Vec::new();
     reponse
         .into_reader()
         .take(TAILLE_MAX)
         .read_to_end(&mut octets)
-        .map_err(|e| format!("lecture de {url} impossible : {e}"))?;
+        .map_err(|e| trf("lecture de {url} impossible : {erreur}", &[("url", url.as_str()), ("erreur", &e.to_string())]))?;
     Ok(octets)
 }
 
@@ -133,7 +134,7 @@ fn argument_desktop(texte: &str) -> String {
 pub fn installer(manifeste_url: &Url, page: &Url) -> Result<String, String> {
     let texte = telecharger(manifeste_url)?;
     let manifeste: Value = serde_json::from_slice(&texte)
-        .map_err(|e| format!("le manifeste de l'application est invalide : {e}"))?;
+        .map_err(|e| trf("le manifeste de l'application est invalide : {erreur}", &[("erreur", &e.to_string())]))?;
 
     let nom = ["name", "short_name"]
         .iter()
@@ -142,7 +143,7 @@ pub fn installer(manifeste_url: &Url, page: &Url) -> Result<String, String> {
         .filter(|n| !n.is_empty())
         .map(str::to_string)
         .or_else(|| page.host_str().map(str::to_string))
-        .unwrap_or_else(|| "Application web".to_string());
+        .unwrap_or_else(|| tr("Application web"));
 
     let adresse = manifeste
         .get("start_url")
@@ -158,7 +159,7 @@ pub fn installer(manifeste_url: &Url, page: &Url) -> Result<String, String> {
         empreinte.finish() & 0xff_ffff
     );
 
-    let dossier = dossier_app(&id).ok_or("dossier personnel introuvable")?;
+    let dossier = dossier_app(&id).ok_or_else(|| tr("dossier personnel introuvable"))?;
     fs::create_dir_all(&dossier).map_err(|e| e.to_string())?;
 
     // Icône (si elle échoue, on garde l'icône générique du navigateur).
@@ -182,7 +183,7 @@ pub fn installer(manifeste_url: &Url, page: &Url) -> Result<String, String> {
 
     let executable = std::env::current_exe().map_err(|e| e.to_string())?;
     let applications = dirs::data_dir()
-        .ok_or("dossier personnel introuvable")?
+        .ok_or_else(|| tr("dossier personnel introuvable"))?
         .join("applications");
     fs::create_dir_all(&applications).map_err(|e| e.to_string())?;
 
@@ -294,12 +295,12 @@ pub fn ouvrir(app: &AppInstallee) {
 pub fn desinstaller(id: &str) -> Result<(), String> {
     // Sécurité : l'identifiant ne doit pas pouvoir sortir du dossier des applications.
     if id.is_empty() || id.contains('/') || id.contains("..") {
-        return Err("identifiant d'application invalide".to_string());
+        return Err(tr("identifiant d'application invalide"));
     }
-    let applications = dossier_applications().ok_or("dossier personnel introuvable")?;
+    let applications = dossier_applications().ok_or_else(|| tr("dossier personnel introuvable"))?;
     let raccourci = applications.join(format!("osmium-pwa-{id}.desktop"));
     fs::remove_file(&raccourci)
-        .map_err(|e| format!("suppression du raccourci impossible : {e}"))?;
+        .map_err(|e| trf("suppression du raccourci impossible : {erreur}", &[("erreur", &e.to_string())]))?;
     if let Some(dossier) = dossier_app(id) {
         let _ = fs::remove_dir_all(dossier);
     }

@@ -8,6 +8,7 @@
 //! 1. Servo dessine la page dans une image hors écran (`OffscreenRenderingContext`).
 //! 2. egui dessine la barre d'outils, puis colle l'image de la page en dessous.
 
+use crate::langue::tr;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -65,6 +66,8 @@ pub enum Commande {
     ChangerRestauration(bool),
     /// Lire les vidéos YouTube avec le lecteur Osmium (mpv).
     ChangerLecteurVideo(bool),
+    /// Langue de l'interface (None : celle du système).
+    ChangerLangue(Option<String>),
     /// Afficher / cacher la liste des applications installées.
     BasculerApplications,
     OuvrirApplication(AppInstallee),
@@ -84,7 +87,7 @@ fn titre_onglet(webview: &WebView) -> String {
         .page_title()
         .filter(|t| !t.trim().is_empty())
         .or_else(|| webview.url().and_then(|u| u.host_str().map(str::to_string)))
-        .unwrap_or_else(|| "Nouvel onglet".to_string());
+        .unwrap_or_else(|| tr("Nouvel onglet").to_string());
     let titre = titre.trim();
     if titre.chars().count() > LONGUEUR_TITRE_ONGLET {
         let court: String = titre.chars().take(LONGUEUR_TITRE_ONGLET - 1).collect();
@@ -178,6 +181,7 @@ impl Gui {
             options.theme_preference = egui::ThemePreference::Dark;
         });
         appliquer_theme_osmium(&context.egui_ctx);
+        appliquer_police(&context.egui_ctx);
 
         Self {
             rendering_context,
@@ -392,7 +396,7 @@ impl Gui {
                                             commandes.push(Commande::Fermer(index));
                                         }
                                         if bouton_icone(ui, Icone::Fermer, true, None)
-                                            .on_hover_text("Fermer l'onglet (Ctrl+W)")
+                                            .on_hover_text(tr("Fermer l'onglet (Ctrl+W)"))
                                             .clicked()
                                         {
                                             commandes.push(Commande::Fermer(index));
@@ -400,7 +404,7 @@ impl Gui {
                                         ui.separator();
                                     }
                                     if bouton_icone(ui, Icone::Plus, true, None)
-                                        .on_hover_text("Nouvel onglet (Ctrl+T)")
+                                        .on_hover_text(tr("Nouvel onglet (Ctrl+T)"))
                                         .clicked()
                                     {
                                         commandes.push(Commande::NouvelOnglet);
@@ -420,14 +424,14 @@ impl Gui {
                             egui::Layout::left_to_right(egui::Align::Center),
                             |ui| {
                                 if bouton_icone(ui, Icone::Precedent, peut_reculer, None)
-                                    .on_hover_text("Précédent (Alt+←)")
+                                    .on_hover_text(tr("Précédent (Alt+←)"))
                                     .clicked()
                                 {
                                     *adresse_modifiee = false;
                                     commandes.push(Commande::Precedent);
                                 }
                                 if bouton_icone(ui, Icone::Suivant, peut_avancer, None)
-                                    .on_hover_text("Suivant (Alt+→)")
+                                    .on_hover_text(tr("Suivant (Alt+→)"))
                                     .clicked()
                                 {
                                     *adresse_modifiee = false;
@@ -439,7 +443,7 @@ impl Gui {
                                     Icone::Recharger
                                 };
                                 if bouton_icone(ui, icone_recharger, true, None)
-                                    .on_hover_text("Recharger (F5)")
+                                    .on_hover_text(tr("Recharger (F5)"))
                                     .clicked()
                                 {
                                     *adresse_modifiee = false;
@@ -460,7 +464,7 @@ impl Gui {
                                     },
                                     egui::TextEdit::singleline(adresse)
                                         .id(id_adresse)
-                                        .hint_text("Rechercher ou saisir une adresse")
+                                        .hint_text(tr("Rechercher ou saisir une adresse"))
                                         .margin(egui::Margin::symmetric(12, 7)),
                                 );
 
@@ -537,7 +541,7 @@ impl Gui {
                                 // Bouton « Installer » quand la page est une application web
                                 if *peut_installer {
                                     let installer = egui::Button::new(
-                                        egui::RichText::new("Installer l'appli")
+                                        egui::RichText::new(tr("Installer l'appli"))
                                             .color(egui::Color32::WHITE),
                                     )
                                     .fill(OSMIUM_BLEU)
@@ -564,9 +568,9 @@ impl Gui {
                                     (Icone::Etoile, None)
                                 };
                                 let aide = if est_favori {
-                                    "Retirer des favoris (Ctrl+D)"
+                                    tr("Retirer des favoris (Ctrl+D)")
                                 } else {
-                                    "Ajouter aux favoris (Ctrl+D)"
+                                    tr("Ajouter aux favoris (Ctrl+D)")
                                 };
                                 if bouton_icone(ui, icone_etoile, true, couleur_etoile)
                                     .on_hover_text(aide)
@@ -575,19 +579,19 @@ impl Gui {
                                     commandes.push(Commande::BasculerFavori);
                                 }
                                 if bouton_icone(ui, Icone::Historique, true, None)
-                                    .on_hover_text("Historique (Ctrl+H)")
+                                    .on_hover_text(tr("Historique (Ctrl+H)"))
                                     .clicked()
                                 {
                                     commandes.push(Commande::BasculerHistorique);
                                 }
                                 if bouton_icone(ui, Icone::Applications, true, None)
-                                    .on_hover_text("Applications installées")
+                                    .on_hover_text(tr("Applications installées"))
                                     .clicked()
                                 {
                                     commandes.push(Commande::BasculerApplications);
                                 }
                                 if bouton_icone(ui, Icone::Parametres, true, None)
-                                    .on_hover_text("Paramètres")
+                                    .on_hover_text(tr("Paramètres"))
                                     .clicked()
                                 {
                                     commandes.push(Commande::BasculerParametres);
@@ -647,7 +651,7 @@ impl Gui {
                                                 }
                                                 reponse.context_menu(|ui| {
                                                     if ui
-                                                        .button("Ouvrir dans un nouvel onglet")
+                                                        .button(tr("Ouvrir dans un nouvel onglet"))
                                                         .clicked()
                                                     {
                                                         commandes.push(
@@ -657,7 +661,7 @@ impl Gui {
                                                         );
                                                         ui.close();
                                                     }
-                                                    if ui.button("Supprimer le favori").clicked() {
+                                                    if ui.button(tr("Supprimer le favori")).clicked() {
                                                         commandes.push(Commande::SupprimerFavori(
                                                             favori.url.clone(),
                                                         ));
@@ -678,11 +682,11 @@ impl Gui {
                         .inner_margin(egui::Margin { left: 8, right: 8, top: 2, bottom: 6 });
                     let barre_recherche = Panel::top("recherche").frame(cadre).show_inside(ctx, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("Rechercher dans la page").color(OSMIUM_TEXTE_DOUX));
+                            ui.label(egui::RichText::new(tr("Rechercher dans la page")).color(OSMIUM_TEXTE_DOUX));
                             let champ = ui.add(
                                 egui::TextEdit::singleline(&mut r.texte)
                                     .desired_width(260.0)
-                                    .hint_text("texte à trouver"),
+                                    .hint_text(tr("texte à trouver")),
                             );
                             if r.focus {
                                 champ.request_focus();
@@ -698,19 +702,19 @@ impl Gui {
                                 commandes.push(Commande::Chercher { texte: r.texte.clone(), arriere: maj });
                                 r.focus = true;
                             }
-                            if ui.button("Précédent").on_hover_text("Maj+Entrée").clicked() {
+                            if ui.button(tr("Précédent")).on_hover_text(tr("Maj+Entrée")).clicked() {
                                 commandes.push(Commande::Chercher { texte: r.texte.clone(), arriere: true });
                             }
-                            if ui.button("Suivant").on_hover_text("Entrée").clicked() {
+                            if ui.button(tr("Suivant")).on_hover_text(tr("Entrée")).clicked() {
                                 commandes.push(Commande::Chercher { texte: r.texte.clone(), arriere: false });
                             }
                             let resultat = match r.resultat.as_str() {
                                 "" => String::new(),
-                                "0/0" => "aucun résultat".to_string(),
+                                "0/0" => tr("aucun résultat").to_string(),
                                 autre => autre.to_string(),
                             };
                             ui.label(egui::RichText::new(resultat).color(OSMIUM_TEXTE_DOUX));
-                            if ui.button("Fermer").clicked() || (echap && (champ.has_focus() || champ.lost_focus())) {
+                            if ui.button(tr("Fermer")).clicked() || (echap && (champ.has_focus() || champ.lost_focus())) {
                                 commandes.push(Commande::FermerRecherche);
                             }
                         });
@@ -722,7 +726,7 @@ impl Gui {
                 // Fenêtre des paramètres
                 if *parametres_ouvert {
                     let mut ouvert = true;
-                    egui::Window::new("Paramètres")
+                    egui::Window::new(tr("Paramètres"))
                         .open(&mut ouvert)
                         .collapsible(false)
                         .resizable(false)
@@ -735,42 +739,73 @@ impl Gui {
                             },
                         )
                         .show(&ctx.ctx().clone(), |ui| {
-                            ui.label(egui::RichText::new("Moteur de recherche").strong());
+                            ui.label(egui::RichText::new(tr("Langue")).strong());
+                            let auto = tr("Automatique (langue du système)");
+                            let nom_choisi = match donnees.langue.as_deref() {
+                                None => auto.clone(),
+                                Some(code) => crate::langue::LANGUES
+                                    .iter()
+                                    .find(|(c, _)| *c == code)
+                                    .map_or(code.to_string(), |(_, n)| n.to_string()),
+                            };
+                            egui::ComboBox::from_id_salt("langue")
+                                .selected_text(nom_choisi)
+                                .width(260.0)
+                                .show_ui(ui, |ui| {
+                                    if ui.selectable_label(donnees.langue.is_none(), &auto).clicked()
+                                        && donnees.langue.is_some()
+                                    {
+                                        commandes.push(Commande::ChangerLangue(None));
+                                    }
+                                    for (code, nom) in crate::langue::LANGUES {
+                                        let choisi = donnees.langue.as_deref() == Some(*code);
+                                        if ui.selectable_label(choisi, *nom).clicked() && !choisi {
+                                            commandes.push(Commande::ChangerLangue(Some(code.to_string())));
+                                        }
+                                    }
+                                });
+                            ui.label(
+                                egui::RichText::new(tr("Les sites web suivront ce choix au prochain démarrage."))
+                                    .small()
+                                    .color(OSMIUM_TEXTE_DOUX),
+                            );
+                            ui.add_space(12.0);
+                            ui.label(egui::RichText::new(tr("Moteur de recherche")).strong());
                             for (id, nom, _, _) in crate::donnees::MOTEURS {
-                                if ui.radio(donnees.moteur == *id, *nom).clicked()
+                                if ui.radio(donnees.moteur == *id, tr(nom)).clicked()
                                     && donnees.moteur != *id
                                 {
                                     commandes.push(Commande::ChangerMoteur(id.to_string()));
                                 }
                             }
                             ui.add_space(12.0);
-                            ui.label(egui::RichText::new("Vidéos YouTube").strong());
+                            ui.label(egui::RichText::new(tr("Vidéos YouTube")).strong());
                             let mut lecteur = donnees.lecteur_video;
                             if ui
-                                .checkbox(&mut lecteur, "Les lire avec le lecteur Osmium (mpv)")
+                                .checkbox(&mut lecteur, tr("Les lire avec le lecteur Osmium (mpv)"))
                                 .changed()
                             {
                                 commandes.push(Commande::ChangerLecteurVideo(lecteur));
                             }
                             ui.label(
                                 egui::RichText::new(
-                                    "Servo ne sait pas encore lire les vidéos YouTube : elles s'ouvrent dans mpv.",
+                                    tr("Servo ne sait pas encore lire les vidéos YouTube : elles s'ouvrent dans mpv."),
                                 )
                                 .small()
                                 .color(OSMIUM_TEXTE_DOUX),
                             );
                             ui.add_space(12.0);
-                            ui.label(egui::RichText::new("Au démarrage").strong());
+                            ui.label(egui::RichText::new(tr("Au démarrage")).strong());
                             let mut restaurer = donnees.restaurer_onglets;
                             if ui
-                                .checkbox(&mut restaurer, "Rouvrir les onglets de la dernière fois")
+                                .checkbox(&mut restaurer, tr("Rouvrir les onglets de la dernière fois"))
                                 .changed()
                             {
                                 commandes.push(Commande::ChangerRestauration(restaurer));
                             }
                             ui.label(
                                 egui::RichText::new(
-                                    "Sinon, le navigateur s'ouvre sur la page « Nouvel onglet ».",
+                                    tr("Sinon, le navigateur s'ouvre sur la page « Nouvel onglet »."),
                                 )
                                 .small()
                                 .color(OSMIUM_TEXTE_DOUX),
@@ -778,12 +813,14 @@ impl Gui {
                             ui.add_space(12.0);
                             ui.label(
                                 egui::RichText::new(format!(
-                                    "Osmium Browser{} {} (compilation {}) — moteur Servo",
+                                    "Osmium Browser{} {} ({} {}) — {}",
                                     if cfg!(feature = "plus") { "+" } else { "" },
                                     env!("CARGO_PKG_VERSION"),
+                                    tr("compilation"),
                                     option_env!("GITHUB_SHA")
                                         .map(|sha| &sha[..7.min(sha.len())])
                                         .unwrap_or("locale"),
+                                    tr("moteur Servo"),
                                 ))
                                 .small()
                                 .color(OSMIUM_TEXTE_DOUX),
@@ -797,7 +834,7 @@ impl Gui {
                 // Fenêtre des applications installées
                 if *applications_ouvert {
                     let mut ouvert = true;
-                    egui::Window::new("Applications installées")
+                    egui::Window::new(tr("Applications installées"))
                         .open(&mut ouvert)
                         .collapsible(false)
                         .resizable(true)
@@ -812,8 +849,7 @@ impl Gui {
                         .show(&ctx.ctx().clone(), |ui| {
                             if applications.is_empty() {
                                 ui.label(
-                                    "Aucune application installée.\n\nSur un site comme \
-                                     excalidraw.com, clique sur « Installer l'appli ».",
+                                    tr("Aucune application installée.\n\nSur un site comme excalidraw.com, clique sur « Installer l'appli »."),
                                 );
                             }
                             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -855,14 +891,14 @@ impl Gui {
                                         ui.with_layout(
                                             egui::Layout::right_to_left(egui::Align::Center),
                                             |ui| {
-                                                if ui.button("Désinstaller").clicked() {
+                                                if ui.button(tr("Désinstaller")).clicked() {
                                                     commandes.push(
                                                         Commande::DesinstallerApplication(
                                                             app.id.clone(),
                                                         ),
                                                     );
                                                 }
-                                                if ui.button("Ouvrir").clicked() {
+                                                if ui.button(tr("Ouvrir")).clicked() {
                                                     commandes.push(Commande::OuvrirApplication(
                                                         app.clone(),
                                                     ));
@@ -882,7 +918,7 @@ impl Gui {
                 // Fenêtre de l'historique
                 if *historique_ouvert {
                     let mut ouvert = true;
-                    egui::Window::new("Historique")
+                    egui::Window::new(tr("Historique"))
                         .open(&mut ouvert)
                         .collapsible(false)
                         .resizable(true)
@@ -898,10 +934,10 @@ impl Gui {
                             ui.horizontal(|ui| {
                                 ui.add(
                                     egui::TextEdit::singleline(recherche_historique)
-                                        .hint_text("Rechercher dans l'historique")
+                                        .hint_text(tr("Rechercher dans l'historique"))
                                         .desired_width(300.0),
                                 );
-                                if ui.button("Tout effacer").clicked() {
+                                if ui.button(tr("Tout effacer")).clicked() {
                                     commandes.push(Commande::EffacerHistorique);
                                 }
                             });
@@ -942,7 +978,7 @@ impl Gui {
                                     }
                                 }
                                 if affichees == 0 {
-                                    ui.label("Aucune page.");
+                                    ui.label(tr("Aucune page."));
                                 }
                             });
                         });
@@ -1044,6 +1080,11 @@ impl Gui {
     }
 
     /// Affiche à l'écran ce qui a été construit par `update`.
+    /// Recharge les polices de l'interface (changement de langue : chinois, japonais, coréen…).
+    pub fn appliquer_police(&self) {
+        appliquer_police(&self.context.egui_ctx);
+    }
+
     pub fn paint(&mut self, window: &Window) {
         self.rendering_context
             .make_current()
@@ -1466,4 +1507,24 @@ fn desactiver_attente_ecran() {
             tracing::warn!("eglSwapInterval(0) refusé");
         }
     }
+}
+
+/// Polices de l'interface : celles d'egui, plus Noto Sans CJK quand la langue l'exige
+/// (sans elle, le chinois, le japonais et le coréen s'afficheraient en carrés).
+fn appliquer_police(ctx: &egui::Context) {
+    let mut polices = egui::FontDefinitions::default();
+    if let Some((chemin, index)) = crate::langue::police_necessaire(&crate::langue::actuelle()) {
+        match std::fs::read(&chemin) {
+            Ok(octets) => {
+                let mut donnees = egui::FontData::from_owned(octets);
+                donnees.index = index;
+                polices.font_data.insert("cjk".to_owned(), std::sync::Arc::new(donnees));
+                for famille in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+                    polices.families.entry(famille).or_default().push("cjk".to_owned());
+                }
+            }
+            Err(e) => tracing::warn!("police {} illisible : {e}", chemin.display()),
+        }
+    }
+    ctx.set_fonts(polices);
 }

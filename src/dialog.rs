@@ -7,6 +7,7 @@
 //!
 //! Repris de servoshell (ports/servoshell/desktop/dialog.rs, projet Servo), traduit en français.
 
+use crate::langue::{tr, trf};
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -77,7 +78,7 @@ impl Dialog {
                 .iter()
                 .map(|pattern| pattern.0.clone())
                 .collect();
-            dialog = dialog.add_filter("Types acceptés", &filters);
+            dialog = dialog.add_filter(tr("Types acceptés"), &filters);
         }
 
         // We need to call `pick_files` / pick_file` outside of the closure here
@@ -130,9 +131,9 @@ impl Dialog {
     }
 
     pub fn new_permission_request_dialog(permission_request: PermissionRequest) -> Self {
-        let message = format!(
-            "Autoriser ce site à utiliser : {:?} ?",
-            permission_request.feature()
+        let message = trf(
+            "Autoriser ce site à utiliser : {fonction} ?",
+            &[("fonction", &format!("{:?}", permission_request.feature()))],
         );
         Dialog::Permission {
             message,
@@ -220,7 +221,7 @@ impl Dialog {
                         ui,
                         |_ui| {},
                         |ui| {
-                            if ui.button("Fermer").clicked()
+                            if ui.button(tr("Fermer")).clicked()
                                 || ui.input(|i| i.key_pressed(egui::Key::Escape))
                             {
                                 is_open = false;
@@ -246,12 +247,12 @@ impl Dialog {
                         ui,
                         |_ui| {},
                         |ui| {
-                            if ui.button("OK").clicked()
+                            if ui.button(tr("OK")).clicked()
                                 || ui.input(|i| i.key_pressed(egui::Key::Enter))
                             {
                                 dialog_action = DialogAction::Submit;
                             }
-                            if ui.button("Annuler").clicked()
+                            if ui.button(tr("Annuler")).clicked()
                                 || ui.input(|i| i.key_pressed(egui::Key::Escape))
                             {
                                 dialog_action = DialogAction::Dismiss;
@@ -289,13 +290,13 @@ impl Dialog {
                         ui,
                         |_ui| {},
                         |ui| {
-                            if ui.button("OK").clicked()
+                            if ui.button(tr("OK")).clicked()
                                 || ui.input(|i| i.key_pressed(egui::Key::Enter))
                             {
                                 prompt_dialog.set_current_value(&prompt_text);
                                 dialog_action = DialogAction::Submit;
                             }
-                            if ui.button("Annuler").clicked()
+                            if ui.button(tr("Annuler")).clicked()
                                 || ui.input(|i| i.key_pressed(egui::Key::Escape))
                             {
                                 dialog_action = DialogAction::Dismiss;
@@ -338,14 +339,14 @@ impl Dialog {
 
                     frame.content_ui.add_space(10.0);
 
-                    frame.content_ui.label("Ce site demande de vous connecter.");
+                    frame.content_ui.label(tr("Ce site demande de vous connecter."));
                     frame.content_ui.add_space(10.0);
 
-                    frame.content_ui.label("Nom d'utilisateur :");
+                    frame.content_ui.label(tr("Nom d'utilisateur :"));
                     frame.content_ui.text_edit_singleline(username);
                     frame.content_ui.add_space(10.0);
 
-                    frame.content_ui.label("Mot de passe :");
+                    frame.content_ui.label(tr("Mot de passe :"));
                     frame
                         .content_ui
                         .add(egui::TextEdit::singleline(password).password(true));
@@ -356,7 +357,7 @@ impl Dialog {
                         ui,
                         |_ui| {},
                         |ui| {
-                            if ui.button("Se connecter").clicked()
+                            if ui.button(tr("Se connecter")).clicked()
                                 || ui.input(|i| i.key_pressed(egui::Key::Enter))
                             {
                                 let request =
@@ -364,7 +365,7 @@ impl Dialog {
                                 request.authenticate(username.clone(), password.clone());
                                 is_open = false;
                             }
-                            if ui.button("Annuler").clicked()
+                            if ui.button(tr("Annuler")).clicked()
                                 || ui.input(|i| i.key_pressed(egui::Key::Escape))
                             {
                                 is_open = false;
@@ -383,7 +384,7 @@ impl Dialog {
                         ui,
                         |_ui| {},
                         |ui| {
-                            if ui.button("Autoriser").clicked()
+                            if ui.button(tr("Autoriser")).clicked()
                                 || ui.input(|i| i.key_pressed(egui::Key::Enter))
                             {
                                 let request =
@@ -391,7 +392,7 @@ impl Dialog {
                                 request.allow();
                                 is_open = false;
                             }
-                            if ui.button("Refuser").clicked()
+                            if ui.button(tr("Refuser")).clicked()
                                 || ui.input(|i| i.key_pressed(egui::Key::Escape))
                             {
                                 let request =
@@ -415,7 +416,7 @@ impl Dialog {
                         let mut frame = egui::Frame::default().inner_margin(10.0).begin(ui);
                         frame.content_ui.set_min_width(MINIMUM_UI_ELEMENT_WIDTH);
 
-                        frame.content_ui.heading("Choose a Device");
+                        frame.content_ui.heading(tr("Choisir un appareil"));
                         frame.content_ui.add_space(10.0);
 
                         let devices = request.devices();
@@ -442,7 +443,7 @@ impl Dialog {
                         ui,
                         |_ui| {},
                         |ui| {
-                            let ok_button = egui::Button::new("OK");
+                            let ok_button = egui::Button::new(tr("OK"));
                             let has_selected_device = request.as_ref().is_some_and(|request| {
                                 request.devices().get(*selected_device_index).is_some()
                             });
@@ -458,7 +459,7 @@ impl Dialog {
                                 }
                                 is_open = false;
                             }
-                            if ui.button("Annuler").clicked()
+                            if ui.button(tr("Annuler")).clicked()
                                 || ui.input(|i| i.key_pressed(egui::Key::Escape))
                             {
                                 let request =
@@ -616,13 +617,13 @@ impl Dialog {
 
                         ui.add_space(10.);
 
-                        if ui.button("Fermer").clicked()
+                        if ui.button(tr("Fermer")).clicked()
                             || ui.input(|i| i.key_pressed(egui::Key::Escape))
                         {
                             is_open = false;
                             prompt.select(None);
                         }
-                        if ui.button("Choisir").clicked() {
+                        if ui.button(tr("Choisir")).clicked() {
                             is_open = false;
                             let selected_color = RgbColor {
                                 red: current_color.r(),
@@ -772,19 +773,18 @@ fn make_dialog_label(message: &str, ui: &mut egui::Ui, input_text: Option<&mut S
 fn libelle_menu(action: servo::ContextMenuAction, anglais: &str) -> String {
     use servo::ContextMenuAction as A;
     match action {
-        A::GoBack => "Précédent",
-        A::GoForward => "Suivant",
-        A::Reload => "Recharger",
-        A::CopyLink => "Copier l'adresse du lien",
-        A::OpenLinkInNewWebView => "Ouvrir le lien dans un nouvel onglet",
-        A::CopyImageLink => "Copier l'adresse de l'image",
-        A::OpenImageInNewView => "Ouvrir l'image dans un nouvel onglet",
-        A::Cut => "Couper",
-        A::Copy => "Copier",
-        A::Paste => "Coller",
-        A::SelectAll => "Tout sélectionner",
+        A::GoBack => tr("Précédent"),
+        A::GoForward => tr("Suivant"),
+        A::Reload => tr("Recharger"),
+        A::CopyLink => tr("Copier l'adresse du lien"),
+        A::OpenLinkInNewWebView => tr("Ouvrir le lien dans un nouvel onglet"),
+        A::CopyImageLink => tr("Copier l'adresse de l'image"),
+        A::OpenImageInNewView => tr("Ouvrir l'image dans un nouvel onglet"),
+        A::Cut => tr("Couper"),
+        A::Copy => tr("Copier"),
+        A::Paste => tr("Coller"),
+        A::SelectAll => tr("Tout sélectionner"),
         #[allow(unreachable_patterns)]
-        _ => return anglais.to_string(),
+        _ => anglais.to_string(),
     }
-    .to_string()
 }

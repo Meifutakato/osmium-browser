@@ -8,6 +8,7 @@
 //! `~/.local/share/osmium-browser/accueil.html`, recréé quand les favoris changent.
 //! Les favicons sont enregistrées en PNG dans `~/.local/share/osmium-browser/favicons/`.
 
+use crate::langue::{tr, trf};
 use std::fs;
 use std::path::PathBuf;
 
@@ -127,8 +128,10 @@ pub fn generer(donnees: &Donnees) {
         ));
     }
     let favoris = if tuiles.is_empty() {
-        "<p class=\"vide\">Ajoute des sites en favoris avec ★ (Ctrl+D) : ils apparaîtront ici.</p>"
-            .to_string()
+        format!(
+            "<p class=\"vide\">{}</p>",
+            html(&tr("Ajoute des sites en favoris avec ★ (Ctrl+D) : ils apparaîtront ici."))
+        )
     } else {
         format!("<div class=\"tuiles\">{tuiles}</div>")
     };
@@ -141,6 +144,12 @@ pub fn generer(donnees: &Donnees) {
             &html(crate::donnees::moteur(&donnees.moteur).0),
         )
         .replace("{{PARAMETRE}}", crate::donnees::moteur(&donnees.moteur).1)
+        .replace("{{LANGUE}}", &crate::langue::actuelle())
+        .replace("{{TITRE}}", &html(&tr("Nouvel onglet")))
+        .replace(
+            "{{RECHERCHER}}",
+            &html(&trf("Rechercher avec {moteur}", &[("moteur", "\u{1}")])).replace('\u{1}', "{{NOM_MOTEUR}}"),
+        )
         .replace(
             "{{NOM_MOTEUR}}",
             &html(
@@ -155,10 +164,10 @@ pub fn generer(donnees: &Donnees) {
 }
 
 const PAGE: &str = r#"<!DOCTYPE html>
-<html lang="fr">
+<html lang="{{LANGUE}}">
 <head>
 <meta charset="utf-8">
-<title>Nouvel onglet</title>
+<title>{{TITRE}}</title>
 <style>
   html, body { margin: 0; height: 100%; }
   body {
@@ -210,7 +219,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
     <div class="logo">{{LOGO}}</div>
     <h1>Osmium <span>Browser</span></h1>
     <form action="{{MOTEUR}}" method="get">
-      <input name="{{PARAMETRE}}" placeholder="Rechercher avec {{NOM_MOTEUR}}" autofocus autocomplete="off">
+      <input name="{{PARAMETRE}}" placeholder="{{RECHERCHER}}" autofocus autocomplete="off">
     </form>
   </div>
   {{FAVORIS}}

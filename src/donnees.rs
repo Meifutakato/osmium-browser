@@ -51,6 +51,9 @@ pub struct Donnees {
     /// Vidéos YouTube lues par le lecteur Osmium (mpv + yt-dlp).
     #[serde(default = "vrai")]
     pub lecteur_video: bool,
+    /// Langue de l'interface choisie dans les Paramètres (None : celle du système).
+    #[serde(default)]
+    pub langue: Option<String>,
 }
 
 impl Default for Donnees {
@@ -63,6 +66,7 @@ impl Default for Donnees {
             moteur: moteur_par_defaut(),
             restaurer_onglets: true,
             lecteur_video: true,
+            langue: None,
         }
     }
 }
