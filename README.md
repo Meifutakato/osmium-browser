@@ -53,3 +53,7 @@ La première compilation est longue (Servo est un gros projet) : compte 1 à 3 h
 ## Licence
 
 MPL 2.0, comme Servo. `src/keyutils.rs` est repris de servoshell (projet Servo).
+
+## Mises à jour
+
+Sur OsmiumOS, Osmium Browser se met à jour depuis **Osmium Store › Mes applis › Applis OsmiumOS** (bouton « Mettre à jour », ou automatiquement la nuit), sans mot de passe.
