@@ -106,6 +106,7 @@ Base : Servo `0b15b34c`.
 - [ ] Vérification Cloudflare (à étudier)
 - [x] Page de résultats YouTube vide : IntersectionObserver activé + correctif (bloc resté `hidden`) — fonctionne le 10 déc. 2026
 - [ ] Icônes YouTube en ronds gris, menu de gauche absent
+- [ ] YouTube : taille et espacement des cadres de vidéos pas propres (signalé le 25 déc. 2026) — à étudier : mise en page en grille / flex et rapport largeur-hauteur (aspect-ratio) dans Servo
 - [ ] Icônes en carrés noirs (Wikipédia)
 - [ ] Media Source Extensions (servo/servo#22416) — projet de fond, lecture des vidéos YouTube dans la page
 
