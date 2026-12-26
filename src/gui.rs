@@ -238,9 +238,9 @@ fn choix_moteur(ui: &mut egui::Ui, donnees: &Donnees, commandes: &mut Vec<Comman
 /// (sans contour, ils se confondaient avec la fenêtre).
 fn cases_visibles(ui: &mut egui::Ui) {
     let w = &mut ui.visuals_mut().widgets;
-    w.inactive.bg_stroke = Stroke::new(1.5, OSMIUM_TEXTE_DOUX);
+    w.inactive.bg_stroke = egui::Stroke::new(1.5, OSMIUM_TEXTE_DOUX);
     w.inactive.bg_fill = OSMIUM_CHAMP;
-    w.inactive.fg_stroke = Stroke::new(2.0, OSMIUM_TEXTE);
+    w.inactive.fg_stroke = egui::Stroke::new(2.0, OSMIUM_TEXTE);
 }
 
 /// Fenêtre du premier lancement guidé.
