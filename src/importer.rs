@@ -5,9 +5,9 @@
 //! Import des favoris des autres navigateurs installés (premier lancement).
 //!
 //! - Chromium, Chrome, Brave, Vivaldi, Edge, Opera : fichier `Bookmarks` (JSON).
-//! - Firefox (et LibreWolf, Floorp…) : sauvegarde automatique `bookmarkbackups/*.jsonlz4`,
-//!   que Firefox refait chaque jour. On ne lit pas `places.sqlite` : il faudrait une
-//!   bibliothèque SQLite de plus, et le fichier est verrouillé quand Firefox est ouvert.
+//! - Firefox (et LibreWolf, Floorp…) : `places.sqlite` copié puis lu par l'outil `sqlite3`
+//!   (la copie évite le verrou de Firefox ouvert) ; à défaut, la sauvegarde automatique
+//!   `bookmarkbackups/*.jsonlz4` que Firefox refait chaque jour.
 
 use std::path::{Path, PathBuf};
 
@@ -18,6 +18,7 @@ use serde_json::Value;
 pub struct Source {
     /// « Firefox », « Chromium (Profil 1) »…
     pub nom: String,
+    /// Fichier `Bookmarks` (Chromium) ou dossier du profil (Firefox).
     chemin: PathBuf,
     firefox: bool,
 }
@@ -44,6 +45,9 @@ const CHROMIUM_FLATPAK: &[(&str, &str, &str)] = &[
 /// Famille Firefox : (nom, dossier des profils relatif au dossier personnel).
 const FIREFOX: &[(&str, &str)] = &[
     ("Firefox", ".mozilla/firefox"),
+    // Firefox 147 et plus : dossiers XDG
+    ("Firefox", ".config/mozilla/firefox"),
+    ("Firefox", ".var/app/org.mozilla.firefox/config/mozilla/firefox"),
     ("Firefox", ".var/app/org.mozilla.firefox/.mozilla/firefox"),
     ("Firefox", "snap/firefox/common/.mozilla/firefox"),
     ("LibreWolf", ".librewolf"),
@@ -82,12 +86,12 @@ pub fn sources() -> Vec<Source> {
         };
         let mut profils: Vec<PathBuf> = profils.flatten().map(|e| e.path()).collect();
         profils.sort();
-        let avec_sauvegarde: Vec<(PathBuf, PathBuf)> = profils
+        let profils: Vec<PathBuf> = profils
             .into_iter()
-            .filter_map(|p| derniere_sauvegarde(&p).map(|s| (p, s)))
+            .filter(|p| p.join("places.sqlite").is_file() || derniere_sauvegarde(p).is_some())
             .collect();
-        let plusieurs = avec_sauvegarde.len() > 1;
-        for (profil, sauvegarde) in avec_sauvegarde {
+        let plusieurs = profils.len() > 1;
+        for profil in profils {
             let nom = if plusieurs {
                 let court = profil.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 // « abcd1234.default-release » → « default-release »
@@ -96,7 +100,10 @@ pub fn sources() -> Vec<Source> {
             } else {
                 nom.to_string()
             };
-            trouvees.push(Source { nom, chemin: sauvegarde, firefox: true });
+            if trouvees.iter().any(|s: &Source| s.chemin == profil) {
+                continue;
+            }
+            trouvees.push(Source { nom, chemin: profil, firefox: true });
         }
     }
     trouvees
@@ -128,20 +135,77 @@ fn derniere_sauvegarde(profil: &Path) -> Option<PathBuf> {
 
 /// Lit les favoris d'une source : (titre, adresse), sans doublon.
 pub fn lire(source: &Source) -> Result<Vec<(String, String)>, String> {
-    let octets = std::fs::read(&source.chemin).map_err(|e| e.to_string())?;
-    let texte = if source.firefox { decompresser_mozlz4(&octets)? } else { octets };
-    let json: Value = serde_json::from_slice(&texte).map_err(|e| e.to_string())?;
     let mut favoris = Vec::new();
     if source.firefox {
-        parcourir_firefox(&json, &mut favoris);
-    } else if let Some(racines) = json.get("roots").and_then(Value::as_object) {
-        for racine in racines.values() {
-            parcourir_chromium(racine, &mut favoris);
+        favoris = match lire_places(&source.chemin) {
+            Ok(f) => f,
+            Err(e) => {
+                let sauvegarde = derniere_sauvegarde(&source.chemin).ok_or(e)?;
+                let octets = std::fs::read(sauvegarde).map_err(|e| e.to_string())?;
+                let texte = decompresser_mozlz4(&octets)?;
+                let json: Value = serde_json::from_slice(&texte).map_err(|e| e.to_string())?;
+                parcourir_firefox(&json, &mut favoris);
+                favoris
+            }
+        };
+    } else {
+        let octets = std::fs::read(&source.chemin).map_err(|e| e.to_string())?;
+        let json: Value = serde_json::from_slice(&octets).map_err(|e| e.to_string())?;
+        if let Some(racines) = json.get("roots").and_then(Value::as_object) {
+            for racine in racines.values() {
+                parcourir_chromium(racine, &mut favoris);
+            }
         }
     }
     let mut vus = std::collections::HashSet::new();
     favoris.retain(|(_, url)| vus.insert(url.clone()));
     Ok(favoris)
+}
+
+/// Favoris de la base `places.sqlite` d'un profil Firefox, lue sur une copie par `sqlite3`.
+fn lire_places(profil: &Path) -> Result<Vec<(String, String)>, String> {
+    let base = profil.join("places.sqlite");
+    if !base.is_file() {
+        return Err("Firefox n'a pas encore de favoris enregistrés".into());
+    }
+    let copie = std::env::temp_dir().join(format!("osmium-import-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&copie);
+    std::fs::create_dir_all(&copie).map_err(|e| e.to_string())?;
+    // Le journal « -wal » contient les favoris les plus récents
+    for nom in ["places.sqlite", "places.sqlite-wal"] {
+        if profil.join(nom).is_file() {
+            std::fs::copy(profil.join(nom), copie.join(nom)).map_err(|e| e.to_string())?;
+        }
+    }
+    let sortie = std::process::Command::new("sqlite3")
+        .arg("-json")
+        .arg(copie.join("places.sqlite"))
+        .arg(
+            "SELECT b.title AS titre, p.url AS url FROM moz_bookmarks b \
+             JOIN moz_places p ON b.fk = p.id WHERE b.type = 1 ORDER BY b.parent, b.position;",
+        )
+        .output();
+    let _ = std::fs::remove_dir_all(&copie);
+    let sortie = sortie.map_err(|_| "outil sqlite3 absent".to_string())?;
+    if !sortie.status.success() {
+        return Err(String::from_utf8_lossy(&sortie.stderr).trim().to_string());
+    }
+    if sortie.stdout.iter().all(u8::is_ascii_whitespace) {
+        return Ok(Vec::new()); // aucun favori : sqlite3 n'écrit rien
+    }
+    let lignes: Vec<Value> = serde_json::from_slice(&sortie.stdout).map_err(|e| e.to_string())?;
+    Ok(lignes
+        .iter()
+        .filter_map(|l| {
+            let url = l.get("url")?.as_str().filter(|u| adresse_web(u))?;
+            let titre = l
+                .get("titre")
+                .and_then(Value::as_str)
+                .filter(|t| !t.trim().is_empty())
+                .unwrap_or(url);
+            Some((titre.to_string(), url.to_string()))
+        })
+        .collect())
 }
 
 fn adresse_web(url: &str) -> bool {

@@ -42,7 +42,6 @@
  "Extensions": "扩展程序",
  "Fermer": "关闭",
  "Fermer l'onglet (Ctrl+W)": "关闭标签页（Ctrl+W）",
- "Firefox : ce sont les favoris de sa dernière sauvegarde automatique (faite chaque jour).": "Firefox：导入的是它最近一次自动备份（每天一次）中的书签。",
  "Historique": "历史记录",
  "Historique (Ctrl+H)": "历史记录（Ctrl+H）",
  "Il sert quand tu tapes autre chose qu'une adresse dans la barre du haut.": "在顶部栏输入的内容不是网址时使用。",
@@ -151,6 +150,6 @@
  "« {nom} » est installée : elle est dans le menu des applications.": "“{nom}”已安装：可在应用菜单中找到。",
  "À cocher seulement si le navigateur plante ou s'affiche mal. Pris en compte au prochain démarrage.": "仅当浏览器崩溃或显示异常时才勾选。下次启动时生效。",
  "Étape {n} sur {total}": "第 {n} 步，共 {total} 步",
- "✓ Osmium Browser est ton navigateur par défaut.": "✓ Osmium Browser 是你的默认浏览器。",
- "✓ {n} favoris ajoutés": "✓ 已添加 {n} 个书签"
+ "✔ Osmium Browser est ton navigateur par défaut.": "✔ Osmium Browser 是你的默认浏览器。",
+ "✔ {n} favoris ajoutés": "✔ 已添加 {n} 个书签"
 }

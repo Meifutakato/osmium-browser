@@ -662,7 +662,7 @@ impl AppState {
                         let n = donnees.ajouter_favoris(favoris);
                         donnees.sauvegarder();
                         accueil::generer(&donnees);
-                        trf("✓ {n} favoris ajoutés", &[("n", &n.to_string())])
+                        trf("✔ {n} favoris ajoutés", &[("n", &n.to_string())])
                     }
                     Err(erreur) => trf("Import impossible : {erreur}", &[("erreur", &erreur)]),
                 };

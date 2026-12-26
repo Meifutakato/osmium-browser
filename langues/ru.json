@@ -42,7 +42,6 @@
  "Extensions": "Расширения",
  "Fermer": "Закрыть",
  "Fermer l'onglet (Ctrl+W)": "Закрыть вкладку (Ctrl+W)",
- "Firefox : ce sont les favoris de sa dernière sauvegarde automatique (faite chaque jour).": "Firefox: это закладки из его последней автоматической копии (создаётся каждый день).",
  "Historique": "История",
  "Historique (Ctrl+H)": "История (Ctrl+H)",
  "Il sert quand tu tapes autre chose qu'une adresse dans la barre du haut.": "Используется, когда вы вводите в верхней строке что-то кроме адреса.",
@@ -151,6 +150,6 @@
  "« {nom} » est installée : elle est dans le menu des applications.": "«{nom}» установлено: оно в меню приложений.",
  "À cocher seulement si le navigateur plante ou s'affiche mal. Pris en compte au prochain démarrage.": "Включайте, только если браузер падает или плохо отображает. Применяется при следующем запуске.",
  "Étape {n} sur {total}": "Шаг {n} из {total}",
- "✓ Osmium Browser est ton navigateur par défaut.": "✓ Osmium Browser — ваш браузер по умолчанию.",
- "✓ {n} favoris ajoutés": "✓ Добавлено закладок: {n}"
+ "✔ Osmium Browser est ton navigateur par défaut.": "✔ Osmium Browser — ваш браузер по умолчанию.",
+ "✔ {n} favoris ajoutés": "✔ Добавлено закладок: {n}"
 }

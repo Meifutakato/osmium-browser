@@ -42,7 +42,6 @@
  "Extensions": "Extensões",
  "Fermer": "Fechar",
  "Fermer l'onglet (Ctrl+W)": "Fechar separador (Ctrl+W)",
- "Firefox : ce sont les favoris de sa dernière sauvegarde automatique (faite chaque jour).": "Firefox: são os favoritos da sua última cópia automática (feita todos os dias).",
  "Historique": "Histórico",
  "Historique (Ctrl+H)": "Histórico (Ctrl+H)",
  "Il sert quand tu tapes autre chose qu'une adresse dans la barre du haut.": "É usado quando escreves algo que não é um endereço na barra de cima.",
@@ -151,6 +150,6 @@
  "« {nom} » est installée : elle est dans le menu des applications.": "«{nom}» está instalada: está no menu de aplicações.",
  "À cocher seulement si le navigateur plante ou s'affiche mal. Pris en compte au prochain démarrage.": "Marca só se o navegador falhar ou aparecer mal. Aplica-se no próximo arranque.",
  "Étape {n} sur {total}": "Passo {n} de {total}",
- "✓ Osmium Browser est ton navigateur par défaut.": "✓ O Osmium Browser é o teu navegador predefinido.",
- "✓ {n} favoris ajoutés": "✓ {n} favoritos adicionados"
+ "✔ Osmium Browser est ton navigateur par défaut.": "✔ O Osmium Browser é o teu navegador predefinido.",
+ "✔ {n} favoris ajoutés": "✔ {n} favoritos adicionados"
 }

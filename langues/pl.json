@@ -42,7 +42,6 @@
  "Extensions": "Rozszerzenia",
  "Fermer": "Zamknij",
  "Fermer l'onglet (Ctrl+W)": "Zamknij kartę (Ctrl+W)",
- "Firefox : ce sont les favoris de sa dernière sauvegarde automatique (faite chaque jour).": "Firefox: to zakładki z jego ostatniej automatycznej kopii (tworzonej codziennie).",
  "Historique": "Historia",
  "Historique (Ctrl+H)": "Historia (Ctrl+H)",
  "Il sert quand tu tapes autre chose qu'une adresse dans la barre du haut.": "Używana, gdy wpiszesz w górnym pasku coś innego niż adres.",
@@ -151,6 +150,6 @@
  "« {nom} » est installée : elle est dans le menu des applications.": "„{nom}” zainstalowano: znajdziesz ją w menu aplikacji.",
  "À cocher seulement si le navigateur plante ou s'affiche mal. Pris en compte au prochain démarrage.": "Zaznacz tylko, jeśli przeglądarka się zawiesza lub źle wyświetla. Działa od następnego uruchomienia.",
  "Étape {n} sur {total}": "Krok {n} z {total}",
- "✓ Osmium Browser est ton navigateur par défaut.": "✓ Osmium Browser jest twoją domyślną przeglądarką.",
- "✓ {n} favoris ajoutés": "✓ Dodano zakładki: {n}"
+ "✔ Osmium Browser est ton navigateur par défaut.": "✔ Osmium Browser jest twoją domyślną przeglądarką.",
+ "✔ {n} favoris ajoutés": "✔ Dodano zakładki: {n}"
 }

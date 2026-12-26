@@ -42,7 +42,6 @@
  "Extensions": "拡張機能",
  "Fermer": "閉じる",
  "Fermer l'onglet (Ctrl+W)": "タブを閉じる（Ctrl+W）",
- "Firefox : ce sont les favoris de sa dernière sauvegarde automatique (faite chaque jour).": "Firefox：毎日作られる最新の自動バックアップのブックマークです。",
  "Historique": "履歴",
  "Historique (Ctrl+H)": "履歴（Ctrl+H）",
  "Il sert quand tu tapes autre chose qu'une adresse dans la barre du haut.": "上のバーにアドレス以外を入力したときに使われます。",
@@ -151,6 +150,6 @@
  "« {nom} » est installée : elle est dans le menu des applications.": "「{nom}」をインストールしました。アプリメニューにあります。",
  "À cocher seulement si le navigateur plante ou s'affiche mal. Pris en compte au prochain démarrage.": "ブラウザが落ちる、または表示がおかしい場合だけオンにしてください。次回起動時に反映されます。",
  "Étape {n} sur {total}": "ステップ {n}/{total}",
- "✓ Osmium Browser est ton navigateur par défaut.": "✓ Osmium Browser が既定のブラウザです。",
- "✓ {n} favoris ajoutés": "✓ {n} 件のブックマークを追加しました"
+ "✔ Osmium Browser est ton navigateur par défaut.": "✔ Osmium Browser が既定のブラウザです。",
+ "✔ {n} favoris ajoutés": "✔ {n} 件のブックマークを追加しました"
 }

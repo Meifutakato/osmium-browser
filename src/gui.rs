@@ -305,7 +305,6 @@ fn afficher_bienvenue(
                                 });
                             }
                         });
-                        ui.label(egui::RichText::new(tr("Firefox : ce sont les favoris de sa dernière sauvegarde automatique (faite chaque jour).")).small().color(OSMIUM_TEXTE_DOUX));
                     }
                 }
                 _ => {
@@ -314,7 +313,7 @@ fn afficher_bienvenue(
                     ui.label(tr("Les liens ouverts depuis tes autres applications s'ouvriront dans Osmium Browser."));
                     ui.add_space(10.0);
                     if b.par_defaut {
-                        ui.label(egui::RichText::new(tr("✓ Osmium Browser est ton navigateur par défaut.")).strong());
+                        ui.label(egui::RichText::new(tr("✔ Osmium Browser est ton navigateur par défaut.")).strong());
                     } else if ui.button(tr("Utiliser Osmium Browser par défaut")).clicked() {
                         commandes.push(Commande::DefinirParDefaut);
                     }

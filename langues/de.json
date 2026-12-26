@@ -42,7 +42,6 @@
  "Extensions": "Erweiterungen",
  "Fermer": "Schließen",
  "Fermer l'onglet (Ctrl+W)": "Tab schließen (Strg+W)",
- "Firefox : ce sont les favoris de sa dernière sauvegarde automatique (faite chaque jour).": "Firefox: Es sind die Lesezeichen seiner letzten automatischen Sicherung (täglich).",
  "Historique": "Verlauf",
  "Historique (Ctrl+H)": "Verlauf (Strg+H)",
  "Il sert quand tu tapes autre chose qu'une adresse dans la barre du haut.": "Sie wird genutzt, wenn du oben etwas anderes als eine Adresse eingibst.",
@@ -151,6 +150,6 @@
  "« {nom} » est installée : elle est dans le menu des applications.": "„{nom}“ ist installiert: Du findest sie im Anwendungsmenü.",
  "À cocher seulement si le navigateur plante ou s'affiche mal. Pris en compte au prochain démarrage.": "Nur aktivieren, wenn der Browser abstürzt oder falsch anzeigt. Gilt ab dem nächsten Start.",
  "Étape {n} sur {total}": "Schritt {n} von {total}",
- "✓ Osmium Browser est ton navigateur par défaut.": "✓ Osmium Browser ist dein Standardbrowser.",
- "✓ {n} favoris ajoutés": "✓ {n} Lesezeichen hinzugefügt"
+ "✔ Osmium Browser est ton navigateur par défaut.": "✔ Osmium Browser ist dein Standardbrowser.",
+ "✔ {n} favoris ajoutés": "✔ {n} Lesezeichen hinzugefügt"
 }

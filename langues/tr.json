@@ -42,7 +42,6 @@
  "Extensions": "Eklentiler",
  "Fermer": "Kapat",
  "Fermer l'onglet (Ctrl+W)": "Sekmeyi kapat (Ctrl+W)",
- "Firefox : ce sont les favoris de sa dernière sauvegarde automatique (faite chaque jour).": "Firefox: bunlar her gün alınan son otomatik yedeğindeki yer imleridir.",
  "Historique": "Geçmiş",
  "Historique (Ctrl+H)": "Geçmiş (Ctrl+H)",
  "Il sert quand tu tapes autre chose qu'une adresse dans la barre du haut.": "Üst çubuğa adres dışında bir şey yazdığında kullanılır.",
@@ -151,6 +150,6 @@
  "« {nom} » est installée : elle est dans le menu des applications.": "“{nom}” yüklendi: uygulamalar menüsünde.",
  "À cocher seulement si le navigateur plante ou s'affiche mal. Pris en compte au prochain démarrage.": "Yalnızca tarayıcı çöküyor ya da kötü görüntüleniyorsa işaretle. Bir sonraki açılışta geçerli olur.",
  "Étape {n} sur {total}": "Adım {n}/{total}",
- "✓ Osmium Browser est ton navigateur par défaut.": "✓ Osmium Browser varsayılan tarayıcın.",
- "✓ {n} favoris ajoutés": "✓ {n} yer imi eklendi"
+ "✔ Osmium Browser est ton navigateur par défaut.": "✔ Osmium Browser varsayılan tarayıcın.",
+ "✔ {n} favoris ajoutés": "✔ {n} yer imi eklendi"
 }

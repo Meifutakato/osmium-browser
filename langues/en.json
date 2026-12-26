@@ -42,7 +42,6 @@
  "Extensions": "Extensions",
  "Fermer": "Close",
  "Fermer l'onglet (Ctrl+W)": "Close tab (Ctrl+W)",
- "Firefox : ce sont les favoris de sa dernière sauvegarde automatique (faite chaque jour).": "Firefox: these are the bookmarks from its latest automatic backup (made every day).",
  "Historique": "History",
  "Historique (Ctrl+H)": "History (Ctrl+H)",
  "Il sert quand tu tapes autre chose qu'une adresse dans la barre du haut.": "It's used when you type something other than an address in the top bar.",
@@ -151,6 +150,6 @@
  "« {nom} » est installée : elle est dans le menu des applications.": "“{nom}” is installed: it's in the applications menu.",
  "À cocher seulement si le navigateur plante ou s'affiche mal. Pris en compte au prochain démarrage.": "Only tick this if the browser crashes or displays badly. Applies at next start.",
  "Étape {n} sur {total}": "Step {n} of {total}",
- "✓ Osmium Browser est ton navigateur par défaut.": "✓ Osmium Browser is your default browser.",
- "✓ {n} favoris ajoutés": "✓ {n} bookmarks added"
+ "✔ Osmium Browser est ton navigateur par défaut.": "✔ Osmium Browser is your default browser.",
+ "✔ {n} favoris ajoutés": "✔ {n} bookmarks added"
 }
