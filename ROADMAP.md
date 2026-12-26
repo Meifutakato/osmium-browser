@@ -140,6 +140,7 @@ Ordre :
    - ✅ (25 déc. 2026, à tester) Mode de secours graphique : s'active tout seul si le démarrage
      précédent a planté (affichage par le processeur, Mesa llvmpipe), case dans les Paramètres,
      `osmium-browser --secours` et entrée « mode de secours » dans le menu des applications.
+   - ✅ (26 déc. 2026) Barre d'adresse : un chemin de fichier (« /home/… », « ~/… ») ouvre le fichier au lieu de le chercher.
    - ✅ (25 déc. 2026, à tester) Page « Ce qui ne marche pas encore » (Paramètres), traduite.
    - ⬜ Test sous X11 (le code est prêt : `WAYLAND_DISPLAY= osmium-browser` pour essayer sous XWayland).
 3. Publier : AppImage + dépôt Flatpak à nous (GitHub), puis .deb / .rpm.

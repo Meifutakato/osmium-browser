@@ -224,11 +224,23 @@ fn choix_langue(ui: &mut egui::Ui, donnees: &Donnees, commandes: &mut Vec<Comman
 
 /// Choix du moteur de recherche (Paramètres et premier lancement).
 fn choix_moteur(ui: &mut egui::Ui, donnees: &Donnees, commandes: &mut Vec<Commande>) {
-    for (id, nom, _, _) in crate::donnees::MOTEURS {
-        if ui.radio(donnees.moteur == *id, tr(nom)).clicked() && donnees.moteur != *id {
-            commandes.push(Commande::ChangerMoteur(id.to_string()));
+    ui.scope(|ui| {
+        cases_visibles(ui);
+        for (id, nom, _, _) in crate::donnees::MOTEURS {
+            if ui.radio(donnees.moteur == *id, tr(nom)).clicked() && donnees.moteur != *id {
+                commandes.push(Commande::ChangerMoteur(id.to_string()));
+            }
         }
-    }
+    });
+}
+
+/// Cercles de choix et cases à cocher bien visibles sur le fond sombre
+/// (sans contour, ils se confondaient avec la fenêtre).
+fn cases_visibles(ui: &mut egui::Ui) {
+    let w = &mut ui.visuals_mut().widgets;
+    w.inactive.bg_stroke = Stroke::new(1.5, OSMIUM_TEXTE_DOUX);
+    w.inactive.bg_fill = OSMIUM_CHAMP;
+    w.inactive.fg_stroke = Stroke::new(2.0, OSMIUM_TEXTE);
 }
 
 /// Fenêtre du premier lancement guidé.
@@ -937,6 +949,7 @@ impl Gui {
                             },
                         )
                         .show(&ctx.ctx().clone(), |ui| {
+                            cases_visibles(ui);
                             ui.label(egui::RichText::new(tr("Langue")).strong());
                             choix_langue(ui, donnees, &mut commandes, "langue");
                             ui.label(
@@ -982,12 +995,15 @@ impl Gui {
                             ui.add_space(12.0);
                             ui.label(egui::RichText::new(tr("Affichage")).strong());
                             let mut secours = crate::secours::enregistre();
-                            if ui
-                                .checkbox(&mut secours, tr("Mode de secours graphique (sans la carte graphique)"))
-                                .changed()
-                            {
-                                commandes.push(Commande::ChangerSecours(secours));
-                            }
+                            ui.scope(|ui| {
+                                cases_visibles(ui);
+                                if ui
+                                    .checkbox(&mut secours, tr("Mode de secours graphique (sans la carte graphique)"))
+                                    .changed()
+                                {
+                                    commandes.push(Commande::ChangerSecours(secours));
+                                }
+                            });
                             ui.label(
                                 egui::RichText::new(if crate::secours::actif() {
                                     tr("Actif en ce moment. Plus lent : à garder seulement si le navigateur plante sans lui. Pris en compte au prochain démarrage.")

@@ -269,6 +269,18 @@ fn est_reduite(window: &Window) -> bool {
 /// une URL complète, un nom de domaine, ou sinon une recherche.
 fn adresse_depuis_saisie(texte: &str) -> Url {
     let texte = texte.trim();
+    // Chemin d'un fichier de l'ordinateur : « /home/… », « ~/… » ou « ./… »
+    if texte.starts_with('/') || texte.starts_with("~/") || texte.starts_with("./") {
+        let chemin = match texte.strip_prefix("~/") {
+            Some(reste) => dirs::home_dir().unwrap_or_default().join(reste),
+            None => std::path::absolute(texte).unwrap_or_else(|_| texte.into()),
+        };
+        if chemin.exists() {
+            if let Ok(url) = Url::from_file_path(&chemin) {
+                return url;
+            }
+        }
+    }
     if let Ok(url) = Url::parse(texte) {
         if url.has_host() || url.scheme() == "file" {
             return url;
@@ -1666,6 +1678,19 @@ mod tests {
             adresse_depuis_saisie("servo.org").as_str(),
             "https://servo.org/"
         );
+    }
+
+    #[test]
+    fn saisie_chemin_de_fichier() {
+        let dossier = std::env::temp_dir().join("osmium essai é");
+        std::fs::create_dir_all(&dossier).unwrap();
+        let fichier = dossier.join("page.html");
+        std::fs::write(&fichier, "<p>ok</p>").unwrap();
+        let url = adresse_depuis_saisie(fichier.to_str().unwrap());
+        assert_eq!(url.scheme(), "file");
+        assert_eq!(url.to_file_path().unwrap(), fichier);
+        // Un chemin qui n'existe pas reste une recherche
+        assert_eq!(adresse_depuis_saisie("/nexiste/pas").host_str(), Some("duckduckgo.com"));
     }
 
     #[test]
