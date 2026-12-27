@@ -160,8 +160,10 @@ jobs:
       - name: Construction
         run: |
           MANIFESTE=packaging/flatpak/io.github.meifutakato.OsmiumBrowser.yml
+          # Conteneur sans machine-id ni FUSE : on les évite
+          [ -s /etc/machine-id ] || (dbus-uuidgen > /etc/machine-id 2>/dev/null || cat /proc/sys/kernel/random/uuid | tr -d - > /etc/machine-id)
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo construction "$MANIFESTE"
+          flatpak-builder --user --disable-rofiles-fuse --install-deps-from=flathub --force-clean --repo=repo construction "$MANIFESTE"
           # Toutes les bibliothèques du binaire doivent exister dans le runtime
           flatpak-builder --run construction "$MANIFESTE" ldd /app/bin/osmium-browser > ldd.txt
           if grep "not found" ldd.txt; then echo "Bibliothèques absentes du runtime"; exit 1; fi
