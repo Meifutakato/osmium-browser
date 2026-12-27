@@ -165,7 +165,7 @@ jobs:
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --user --disable-rofiles-fuse --install-deps-from=flathub --force-clean --repo=repo construction "$MANIFESTE"
           # Toutes les bibliothèques du binaire doivent exister dans le runtime
-          flatpak-builder --run construction "$MANIFESTE" ldd /app/bin/osmium-browser > ldd.txt
+          flatpak-builder --disable-rofiles-fuse --run construction "$MANIFESTE" ldd /app/bin/osmium-browser > ldd.txt
           if grep "not found" ldd.txt; then echo "Bibliothèques absentes du runtime"; exit 1; fi
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
             repo osmium-browser.flatpak io.github.meifutakato.OsmiumBrowser
