@@ -137,3 +137,59 @@ jobs:
             | grep '\.pkg\.tar\.zst$' | grep -vx "$PAQUET" \
             | xargs -r -n1 gh release delete-asset depot -y
           echo "Publié : $PAQUET"
+
+  # Sur main uniquement : Flatpak d'Osmium Browser (paquet unique à télécharger,
+  # release « flatpak »). Voir packaging/flatpak/.
+  flatpak:
+    name: Flatpak
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Binaire compilé
+        uses: actions/download-artifact@v5
+        with:
+          name: osmium-browser-linux-x86_64
+          path: packaging/flatpak
+
+      - name: Construction
+        run: |
+          MANIFESTE=packaging/flatpak/io.github.meifutakato.OsmiumBrowser.yml
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo construction "$MANIFESTE"
+          # Toutes les bibliothèques du binaire doivent exister dans le runtime
+          flatpak-builder --run construction "$MANIFESTE" ldd /app/bin/osmium-browser > ldd.txt
+          if grep "not found" ldd.txt; then echo "Bibliothèques absentes du runtime"; exit 1; fi
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo osmium-browser.flatpak io.github.meifutakato.OsmiumBrowser
+          ls -la osmium-browser.flatpak
+
+      - name: Envoi du paquet
+        uses: actions/upload-artifact@v5
+        with:
+          name: osmium-browser-flatpak
+          path: osmium-browser.flatpak
+          retention-days: 14
+
+  publication-flatpak:
+    name: Publication du Flatpak
+    needs: flatpak
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: osmium-browser-flatpak
+      - name: Release « flatpak »
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view flatpak >/dev/null 2>&1 || \
+            gh release create flatpak --title "Osmium Browser en Flatpak" --prerelease \
+              --notes "Pour toutes les distributions Linux. Installation : flatpak install --user osmium-browser.flatpak"
+          gh release upload flatpak osmium-browser.flatpak --clobber

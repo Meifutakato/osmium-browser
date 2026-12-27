@@ -21,6 +21,7 @@ mod pwa;
 mod telechargement;
 mod video;
 mod correctifs;
+mod hote;
 mod importer;
 mod limites;
 mod secours;
@@ -839,7 +840,7 @@ impl AppState {
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    let _ = std::process::Command::new("notify-send")
+                    let _ = hote::commande("notify-send")
                         .args(["-a", "Osmium Browser", "-i", "osmium-browser"])
                         .arg(tr("Téléchargement terminé"))
                         .arg(&nom)
@@ -1265,7 +1266,8 @@ impl ApplicationHandler<WakerEvent> for App {
             use winit::platform::x11::WindowAttributesExtX11;
             let classe = match app {
                 Some(id) => format!("osmium-pwa-{id}"),
-                None => "osmium-browser".to_string(),
+                // Flatpak : le raccourci du menu porte l'identifiant Flatpak
+                None => hote::flatpak().unwrap_or_else(|| "osmium-browser".to_string()),
             };
             attributs = WindowAttributesExtWayland::with_name(attributs, &classe, &classe);
             attributs = WindowAttributesExtX11::with_name(attributs, &classe, &classe);
@@ -1642,7 +1644,7 @@ impl EventLoopWaker for Waker {
 /// Fait d'Osmium Browser le navigateur par défaut (liens http/https et pages HTML).
 fn definir_par_defaut() -> bool {
     const FICHIER: &str = "osmium-browser.desktop";
-    let mut ok = std::process::Command::new("xdg-settings")
+    let mut ok = hote::commande("xdg-settings")
         .args(["set", "default-web-browser", FICHIER])
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -1650,7 +1652,7 @@ fn definir_par_defaut() -> bool {
         .is_ok_and(|s| s.success());
     // Certains bureaux (Hyprland…) ne lisent que la table des types : on la remplit aussi.
     for genre in ["x-scheme-handler/http", "x-scheme-handler/https", "text/html", "application/xhtml+xml"] {
-        ok |= std::process::Command::new("xdg-mime")
+        ok |= hote::commande("xdg-mime")
             .args(["default", FICHIER, genre])
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())

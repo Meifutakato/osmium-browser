@@ -187,7 +187,7 @@ impl Bienvenue {
 
 /// Le système ouvre-t-il déjà les liens avec Osmium Browser ?
 pub fn est_navigateur_par_defaut() -> bool {
-    std::process::Command::new("xdg-settings")
+    crate::hote::commande("xdg-settings")
         .args(["get", "default-web-browser"])
         .stderr(std::process::Stdio::null())
         .output()

@@ -181,10 +181,9 @@ pub fn installer(manifeste_url: &Url, page: &Url) -> Result<String, String> {
     // Copie du manifeste, utile pour plus tard (désinstallation, mise à jour).
     let _ = fs::write(dossier.join("manifest.json"), &texte);
 
-    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
-    let applications = dirs::data_dir()
-        .ok_or_else(|| tr("dossier personnel introuvable"))?
-        .join("applications");
+    let executable = crate::hote::executable_pour_le_menu()
+        .ok_or_else(|| tr("dossier personnel introuvable"))?;
+    let applications = dossier_applications().ok_or_else(|| tr("dossier personnel introuvable"))?;
     fs::create_dir_all(&applications).map_err(|e| e.to_string())?;
 
     let raccourci = format!(
@@ -201,14 +200,19 @@ pub fn installer(manifeste_url: &Url, page: &Url) -> Result<String, String> {
          X-Osmium-URL={url}\n",
         nom = nom.replace('\n', " "),
         hote = adresse.host_str().unwrap_or(""),
-        exe = argument_desktop(&executable.to_string_lossy()),
+        // Flatpak : « flatpak run --command=… id » est déjà une ligne de commande
+        exe = if crate::hote::flatpak().is_some() {
+            executable.clone()
+        } else {
+            argument_desktop(&executable)
+        },
         adresse = argument_desktop(adresse.as_str()),
         url = adresse.as_str(),
     );
     let fichier = applications.join(format!("osmium-pwa-{id}.desktop"));
     fs::write(&fichier, raccourci).map_err(|e| e.to_string())?;
 
-    let _ = std::process::Command::new("update-desktop-database")
+    let _ = crate::hote::commande("update-desktop-database")
         .arg(&applications)
         .status();
 
@@ -226,7 +230,7 @@ pub struct AppInstallee {
 }
 
 fn dossier_applications() -> Option<PathBuf> {
-    Some(dirs::data_dir()?.join("applications"))
+    Some(crate::hote::donnees_du_systeme()?.join("applications"))
 }
 
 /// Liste les applications web installées par Osmium Browser.
@@ -304,7 +308,7 @@ pub fn desinstaller(id: &str) -> Result<(), String> {
     if let Some(dossier) = dossier_app(id) {
         let _ = fs::remove_dir_all(dossier);
     }
-    let _ = std::process::Command::new("update-desktop-database")
+    let _ = crate::hote::commande("update-desktop-database")
         .arg(&applications)
         .status();
     Ok(())

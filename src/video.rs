@@ -5,7 +5,6 @@
 //! d'OsmiumOS : HD, fluide, léger en mémoire.
 
 use crate::langue::{tr, trf};
-use std::process::Command;
 
 use url::Url;
 
@@ -61,9 +60,7 @@ fn adresse_propre(url: &Url) -> Url {
 }
 
 fn present(programme: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|chemins| {
-        std::env::split_paths(&chemins).any(|dossier| dossier.join(programme).is_file())
-    })
+    crate::hote::present(programme)
 }
 
 /// Lance la vidéo dans mpv. Renvoie le message à afficher.
@@ -79,7 +76,7 @@ pub fn lire(url: &Url) -> String {
         );
     }
     let url = adresse_propre(url);
-    let lancement = Command::new("mpv")
+    let lancement = crate::hote::commande("mpv")
         .args([
             "--force-window=immediate",
             "--keep-open=yes",

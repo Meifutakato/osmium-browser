@@ -142,6 +142,9 @@ Ordre :
      `osmium-browser --secours` et entrée « mode de secours » dans le menu des applications.
    - ✅ (26 déc. 2026) Barre d'adresse : un chemin de fichier (« /home/… », « ~/… ») ouvre le fichier au lieu de le chercher.
    - ✅ (25 déc. 2026, à tester) Page « Ce qui ne marche pas encore » (Paramètres), traduite.
+   - 🔄 (27 déc. 2026) Flatpak : paquet unique pour toutes les distributions (release « flatpak »),
+     construit par la CI sur le runtime freedesktop 25.08 ; mpv, notifications et navigateur par
+     défaut passent par `flatpak-spawn --host`. Ensuite : dépôt Flatpak avec mises à jour, AppImage.
    - ⬜ Test sous X11 (le code est prêt : `WAYLAND_DISPLAY= osmium-browser` pour essayer sous XWayland).
 3. Publier : AppImage + dépôt Flatpak à nous (GitHub), puis .deb / .rpm.
 4. Flathub plus tard : manifeste écrit à la main par Meifutakato, aide de l'IA déclarée

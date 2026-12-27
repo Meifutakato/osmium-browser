@@ -1,0 +1,61 @@
+# Flatpak d'Osmium Browser, pour notre propre dépôt (pas Flathub).
+# Construit par .github/workflows/build.yml (tâche « Flatpak ») à partir du binaire
+# déjà compilé : `dist/osmium-browser` est copié à côté de ce fichier avant la construction.
+#
+# Autorisations larges, assumées pour notre dépôt :
+# - lancer mpv, notify-send, xdg-settings… sur le système (org.freedesktop.Flatpak) ;
+# - lire les favoris des autres navigateurs (lecture seule), pour l'import ;
+# - écrire les raccourcis des applications web dans le menu.
+# Une version Flathub devra s'en passer (manifeste écrit à la main, voir ROADMAP.md).
+id: io.github.meifutakato.OsmiumBrowser
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: osmium-browser
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-download
+  - --filesystem=xdg-data/applications:create
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.Flatpak
+  # Import des favoris (lecture seule)
+  - --filesystem=~/.mozilla:ro
+  - --filesystem=xdg-config/mozilla:ro
+  - --filesystem=~/.librewolf:ro
+  - --filesystem=~/.floorp:ro
+  - --filesystem=~/.zen:ro
+  - --filesystem=xdg-config/chromium:ro
+  - --filesystem=xdg-config/google-chrome:ro
+  - --filesystem=xdg-config/BraveSoftware:ro
+  - --filesystem=xdg-config/vivaldi:ro
+  - --filesystem=xdg-config/microsoft-edge:ro
+  - --filesystem=xdg-config/opera:ro
+  - --filesystem=~/.var/app/org.mozilla.firefox:ro
+  - --filesystem=~/.var/app/org.chromium.Chromium:ro
+  - --filesystem=~/.var/app/com.google.Chrome:ro
+  - --filesystem=~/.var/app/com.brave.Browser:ro
+modules:
+  - name: osmium-browser
+    buildsystem: simple
+    sources:
+      - type: file
+        path: osmium-browser
+      - type: file
+        path: ../osmium-browser.desktop
+      - type: file
+        path: ../../data/osmium-browser.svg
+      - type: file
+        path: io.github.meifutakato.OsmiumBrowser.metainfo.xml
+    build-commands:
+      - install -Dm755 osmium-browser /app/bin/osmium-browser
+      - sed -e 's/^Icon=.*/Icon=io.github.meifutakato.OsmiumBrowser/'
+        -e 's/^StartupWMClass=.*/StartupWMClass=io.github.meifutakato.OsmiumBrowser/'
+        osmium-browser.desktop > raccourci.desktop
+      - install -Dm644 raccourci.desktop /app/share/applications/io.github.meifutakato.OsmiumBrowser.desktop
+      - install -Dm644 osmium-browser.svg /app/share/icons/hicolor/scalable/apps/io.github.meifutakato.OsmiumBrowser.svg
+      - install -Dm644 io.github.meifutakato.OsmiumBrowser.metainfo.xml /app/share/metainfo/io.github.meifutakato.OsmiumBrowser.metainfo.xml

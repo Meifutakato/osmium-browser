@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.meifutakato.OsmiumBrowser</id>
+  <name>Osmium Browser</name>
+  <summary>Navigateur web basé sur le moteur européen Servo</summary>
+  <summary xml:lang="en">Web browser built on the European Servo engine</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <developer id="io.github.meifutakato">
+    <name>Meifutakato</name>
+  </developer>
+  <description>
+    <p>Navigateur web léger et respectueux de la vie privée, construit sur Servo. Il installe les applications web (PWA), lit les vidéos YouTube dans mpv et parle 14 langues.</p>
+    <p xml:lang="en">A light, privacy-friendly web browser built on Servo. It installs web apps (PWA), plays YouTube videos in mpv and speaks 14 languages.</p>
+  </description>
+  <launchable type="desktop-id">io.github.meifutakato.OsmiumBrowser.desktop</launchable>
+  <url type="homepage">https://github.com/Meifutakato/osmium-browser</url>
+  <url type="bugtracker">https://github.com/Meifutakato/osmium-browser/issues</url>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>osmium-browser</binary>
+  </provides>
+  <categories>
+    <category>Network</category>
+    <category>WebBrowser</category>
+  </categories>
+</component>
